@@ -136,6 +136,23 @@ test('vs-photographer: records the photographer\'s finished values read-only, th
   } finally { x.cleanup(); }
 });
 
+test('photographer comparison separates residual direction, repeated sessions and ambiguous matches', async () => {
+  const {compare} = await import('../Benchmarks/vs-photographer.mjs');
+  const identity = filename => ({filename, captureTime: '2026-01-01 02:03:04'});
+  const done = filename => ({...identity(filename), final: {Temperature: 5000, Tint: 2, Exposure2012: 0.6}});
+  const row = name => ({identity: identity(name), state: 'proposed', baseline: {Temperature: 4600, Tint: 8, Exposure2012: 0},
+    changes: {Temperature: 4800, Tint: 4, Exposure2012: 0.2}});
+  const s = {order: [1, 2], photos: {1: row('A'), 2: row('B')}};
+  const r = compare({photos: [done('A'), done('B'), done('B')]}, [s, s]);
+  assert.equal(r.matchedPhotos, 1);
+  assert.equal(r.ambiguousReferences, 1);
+  assert.equal(r.repeatedPhotos, 1);
+  const residual = key => r.bySetting.find(x => x.setting === key).medianRemaining;
+  assert.equal(residual('Temperature'), 8.33, 'positive means the finished RAW was warmer');
+  assert.equal(residual('Tint'), -2);
+  assert.equal(residual('Exposure2012'), 0.4);
+});
+
 test('owner-review: every photo is listed, ratings come from stdin, resume keeps answers, report is labelled', async () => {
   const {spawnSync} = await import('node:child_process');
   const {mkdtempSync, rmSync, statSync, readFileSync} = await import('node:fs');

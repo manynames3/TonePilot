@@ -51,7 +51,17 @@ struct Pixels {
 func quantile(_ sorted: [Double], _ p: Double) -> Double {
     sorted.isEmpty ? 0 : sorted[min(sorted.count - 1, Int(Double(sorted.count - 1) * p))]
 }
-func median(_ v: [Double]) -> Double { quantile(v.sorted(), 0.5) }
+func median(_ values: [Double]) -> Double {
+    guard !values.isEmpty else { return 0 }
+    let v = values.sorted()
+    return (v[(v.count - 1) / 2] + v[v.count / 2]) / 2
+}
+// A stop either side of the middle must carry equal weight.
+func subjectLuma(_ readings: [Double]) -> Double {
+    let v = readings.sorted()
+    guard !v.isEmpty else { return 0 }
+    return sqrt(v[(v.count - 1) / 2] * v[v.count / 2])
+}
 
 let channelClip = 254.0 / 255.0
 let clipLinear = toLinear(channelClip)
@@ -116,28 +126,48 @@ func globalStats(_ px: Pixels) -> [String: Any] {
     ]
 }
 
-// Median colour of the central skin region of a face box (normalized, top-left origin).
-func regionStats(_ px: Pixels, _ box: CGRect) -> [String: Any]? {
-    let x0 = Int(Double(px.width) * (box.minX + box.width * 0.25)), x1 = Int(Double(px.width) * (box.minX + box.width * 0.75))
-    let y0 = Int(Double(px.height) * (box.minY + box.height * 0.40)), y1 = Int(Double(px.height) * (box.minY + box.height * 0.85))
-    var rs = [Double](), gs = [Double](), bs = [Double](), ys = [Double]()
-    for y in max(0, y0)..<min(px.height, max(y0 + 1, y1)) {
-        for x in max(0, x0)..<min(px.width, max(x0 + 1, x1)) {
+// Face boxes use two cheek patches to reduce contamination from eyes, mouth and beard.
+// No complexion or hue cut-off. If either side lacks samples, retain the broad reading.
+func regionStats(_ px: Pixels, _ box: CGRect, cheeks: Bool = true) -> [String: Any]? {
+    if cheeks {
+        let left = CGRect(x: box.minX + box.width * 0.18, y: box.minY + box.height * 0.46,
+                          width: box.width * 0.20, height: box.height * 0.16)
+        let right = left.offsetBy(dx: box.width * 0.44, dy: 0)
+        if let sample = sampleStats(px, [left, right]) { return sample }
+    }
+    let fallback = CGRect(x: box.minX + box.width * 0.25, y: box.minY + box.height * 0.40,
+                          width: box.width * 0.5, height: box.height * 0.45)
+    return sampleStats(px, [fallback])
+}
+
+func sampleStats(_ px: Pixels, _ regions: [CGRect]) -> [String: Any]? {
+    var patches: [(r: Double, g: Double, b: Double, luma: Double)] = []
+    var samples = 0
+    for region in regions {
+        var rs = [Double](), gs = [Double](), bs = [Double](), ys = [Double]()
+        let rect = region.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard !rect.isEmpty else { return nil }
+        let xs = Int(Double(px.width) * rect.minX)..<Int(Double(px.width) * rect.maxX)
+        let rows = Int(Double(px.height) * rect.minY)..<Int(Double(px.height) * rect.maxY)
+        for y in rows { for x in xs {
             let (r, g, b) = px.rgb(x, y)
             let lr = toLinear(r), lg = toLinear(g), lb = toLinear(b)
             let Y = 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
             let ls = toSRGB(Y)
-            if ls < 0.05 || ls > 0.97 { continue }
+            if ls < 0.05 || ls > 0.97 || max(r, g, b) >= channelClip { continue }
             rs.append(lr); gs.append(lg); bs.append(lb); ys.append(Y)
-        }
+        } }
+        guard ys.count >= 12 else { return nil }
+        samples += ys.count
+        patches.append((median(rs), median(gs), median(bs), median(ys)))
     }
-    guard ys.count >= 12 else { return nil }
-    let lab = labFromLinear(median(rs), median(gs), median(bs))
+    let lab = labFromLinear(median(patches.map(\.r)), median(patches.map(\.g)), median(patches.map(\.b)))
     var hue = atan2(lab.b, lab.a) * 180 / .pi
     if hue < 0 { hue += 360 }
-    let luma = median(ys)
+    let luma = subjectLuma(patches.map(\.luma))
     return ["luma": round4(luma), "lumaSRGB": round4(toSRGB(luma)), "lab": [round4(lab.L), round4(lab.a), round4(lab.b)],
-            "hue": round4(hue), "chroma": round4(hypot(lab.a, lab.b)), "samples": ys.count]
+            "hue": round4(hue), "chroma": round4(hypot(lab.a, lab.b)), "samples": samples,
+            "sampling": regions.count == 2 ? "cheeks" : "region"]
 }
 
 func topLeft(_ r: CGRect) -> CGRect { CGRect(x: r.minX, y: 1 - r.maxY, width: r.width, height: r.height) }
@@ -192,12 +222,12 @@ func subjectStats(_ image: CGImage, _ px: Pixels) -> [String: Any] {
     var subject: [String: Any] = ["method": "none"]
     if let largest = faces.first?["area"] as? Double {
         let dominant = faces.filter { ($0["area"] as! Double) >= largest * 0.25 }
-        let luma = median(dominant.map { $0["luma"] as! Double })
+        let luma = subjectLuma(dominant.map { $0["luma"] as! Double })
         subject = ["method": "face", "luma": round4(luma), "lumaSRGB": round4(toSRGB(luma)), "count": dominant.count,
                    "area": round4(dominant.reduce(0) { $0 + ($1["area"] as! Double) })]
     } else if let body = persons.max(by: { $0.boundingBox.width * $0.boundingBox.height < $1.boundingBox.width * $1.boundingBox.height }) {
         let box = topLeft(body.boundingBox)
-        if let stats = regionStats(px, CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * 0.5)) {
+        if let stats = regionStats(px, CGRect(x: box.minX, y: box.minY, width: box.width, height: box.height * 0.5), cheeks: false) {
             subject = ["method": "person", "luma": stats["luma"]!, "lumaSRGB": stats["lumaSRGB"]!,
                        "area": round4(box.width * box.height)]
         }
@@ -236,7 +266,7 @@ func analyze(_ image: CGImage, original: String?) throws -> [String: Any] {
     let px = try Pixels(image)
     var out = globalStats(px)
     for (k, v) in subjectStats(image, px) { out[k] = v }
-    out["version"] = 2
+    out["version"] = 3
     out["width"] = image.width; out["height"] = image.height
     if let original, let exif = exifFromOriginal(original) { out["exif"] = exif }
     out["ms"] = Int(Date().timeIntervalSince(started) * 1000)
@@ -264,6 +294,24 @@ func selftest() -> Bool {
               "median \(luma["median"]!) linear \(luma["meanLinear"]!)")
         check("no clipping on grey", clip["channel"]! == 0, "channel \(clip["channel"]!)")
         check("no face on grey", (gray["subject"] as! [String: Any])["method"] as! String == "none", "")
+        let unit = CGRect(x: 0, y: 0, width: 1, height: 1)
+        check("two equally prominent faces meet halfway in exposure", abs(subjectLuma([0.20, 0.05]) - 0.10) < 0.0001, "")
+        check("group brightness ignores extremes", abs(subjectLuma([0.20, 0.05, 0.01, 0.50]) - 0.10) < 0.0001, "")
+        let glare = try Pixels(solidImage(120, 120) { x, _ in x < 50 ? (255, 255, 255) : (172, 120, 96) })
+        check("one clipped cheek uses broad fallback", regionStats(glare, unit)?["sampling"] as? String == "region", "")
+        let split = try Pixels(solidImage(100, 100) { x, _ in x < 50 ? (60, 60, 60) : (145, 145, 145) })
+        let mid = sqrt(toLinear(60.0 / 255) * toLinear(145.0 / 255))
+        check("side-lit cheeks share equal weight", abs((regionStats(split, unit)?["luma"] as? Double ?? 0) - mid) < 0.001, "")
+        for level: UInt8 in [58, 136, 205] {
+            let syntheticFace = try Pixels(solidImage(120, 120) { x, y in
+                if y > 76 || (x > 48 && x < 72) { return (32, 28, 30) } // beard and centre shadow
+                return (level + 18, level, level - 11)
+            })
+            let clean = try Pixels(solidImage(120, 120) { _, _ in (level + 18, level, level - 11) })
+            let sample = regionStats(syntheticFace, unit), expected = regionStats(clean, unit)
+            check("cheek reading excludes centre shadow and beard at \(level)", sample?["luma"] as? Double == expected?["luma"] as? Double &&
+                  sample?["lab"] as? [Double] == expected?["lab"] as? [Double] && sample != nil, "\(sample?["luma"] ?? "missing")")
+        }
         let half = try analyze(solidImage(200, 150) { x, _ in x < 100 ? (255, 255, 255) : (0, 0, 0) }, original: nil)
         let hc = half["clip"] as! [String: Double]
         check("half clipped", abs(hc["channel"]! - 0.5) < 0.02 && abs(hc["deepShadow"]! - 0.5) < 0.02, "\(hc)")

@@ -21,7 +21,7 @@ import {mired} from '../Engine/policy.mjs';
 
 const KEYS = {Temperature: v => mired(v), Tint: v => v, IncrementalTemperature: v => v, IncrementalTint: v => v, Exposure2012: v => v};
 const UNIT = {Temperature: 'mired', Tint: 'tint', IncrementalTemperature: 'steps', IncrementalTint: 'steps', Exposure2012: 'EV'};
-const keyOf = (filename, captureTime) => filename + '|' + captureTime;
+const keyOf = (filename, captureTime) => filename && captureTime ? JSON.stringify([filename, captureTime]) : null;
 
 async function capture(out) {
   const {connectLightroom, readSelection} = await import('../Engine/lightroom.mjs');
@@ -43,12 +43,22 @@ const median = xs => { const s = [...xs].sort((a, b) => a - b); return s.length 
 const round = x => (x == null ? null : Math.round(x * 100) / 100);
 
 export function compare(reference, sessions) {
-  const finals = new Map(reference.photos.map(r => [keyOf(r.filename, r.captureTime), r.final]));
+  const finals = new Map(), seen = new Set(), ambiguous = new Set();
+  let repeatedPhotos = 0;
+  for (const r of reference.photos) {
+    const key = keyOf(r.filename, r.captureTime);
+    if (!key) continue;
+    if (finals.has(key)) ambiguous.add(key);
+    finals.set(key, r.final);
+  }
   const rows = [], states = {};
   for (const s of sessions) for (const id of s.order) {
     const p = s.photos[id];
-    const final = finals.get(keyOf(p.identity?.filename, p.identity?.captureTime));
-    if (!final || !p.baseline) continue;
+    const idKey = keyOf(p.identity?.filename, p.identity?.captureTime);
+    const final = finals.get(idKey);
+    if (!final || !p.baseline || ambiguous.has(idKey)) continue;
+    if (seen.has(idKey)) { repeatedPhotos++; continue; }
+    seen.add(idKey);
     states[p.state] = (states[p.state] || 0) + 1;
     for (const [key, scale] of Object.entries(KEYS)) {
       const start = p.baseline[key], target = final[key];
@@ -56,7 +66,8 @@ export function compare(reference, sessions) {
       const planned = p.changes?.[key] ?? start;
       const before = Math.abs(scale(start) - scale(target)), after = Math.abs(scale(planned) - scale(target));
       const wanted = Math.sign(scale(target) - scale(start)), moved = Math.sign(scale(planned) - scale(start));
-      rows.push({photo: p.filename, key, before, after, moved: moved !== 0, wrongWay: moved !== 0 && wanted !== 0 && moved !== wanted});
+      const remaining = (scale(target) - scale(planned)) * (key === 'Temperature' ? -1 : 1);
+      rows.push({key, before, after, remaining, undershoot: wanted * (scale(target) - scale(planned)) > 1e-6, moved: moved !== 0, wrongWay: moved !== 0 && wanted !== 0 && moved !== wanted});
     }
   }
   const byKey = Object.keys(KEYS).map(key => {
@@ -65,10 +76,13 @@ export function compare(reference, sessions) {
     const edited = r.filter(x => x.before > 1e-6);   // settings the photographer actually changed
     return {setting: key, unit: UNIT[key], photos: r.length, photographerChanged: edited.length,
       medianDistanceUnedited: round(median(edited.map(x => x.before))), medianDistanceTonePilot: round(median(edited.map(x => x.after))),
+      medianRemaining: round(median(edited.map(x => x.remaining))),
+      noMoveWhenNeeded: edited.filter(x => !x.moved).length,
+      fellShort: edited.filter(x => x.moved && !x.wrongWay && x.undershoot).length,
       closer: edited.filter(x => x.after < x.before - 1e-6).length, further: edited.filter(x => x.after > x.before + 1e-6).length,
       wrongDirection: r.filter(x => x.wrongWay).length, changedWhenPhotographerDidNot: r.filter(x => x.before <= 1e-6 && x.moved).length};
   }).filter(Boolean);
-  return {matchedPhotos: Object.values(states).reduce((a, b) => a + b, 0), states, bySetting: byKey};
+  return {matchedPhotos: seen.size, ambiguousReferences: ambiguous.size, repeatedPhotos, states, bySetting: byKey};
 }
 
 if (import.meta.url === 'file://' + path.resolve(process.argv[1] || '')) {

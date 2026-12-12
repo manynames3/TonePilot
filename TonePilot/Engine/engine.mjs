@@ -2,7 +2,7 @@
 // TonePilot guarded engine. AI only assesses; this process alone sends Lightroom writes,
 // and only after a journal record makes the intent durable.
 //
-// Modes: doctor | inspect | analyze | apply | restore | reconcile | sessions | show | discard | select
+// Modes: doctor | inspect | analyze | apply | restore | reconcile | sessions | show | discard | select | reference | compare
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -13,17 +13,19 @@ import {Journal} from './journal.mjs';
 import {loadSession, deriveStatus, listSessionDirs, sessionView, sessionSummary, writeViews} from './session.mjs';
 import {acquireLock, readLock, updateLock} from './lock.mjs';
 import {validateIDs, developmentView, identityOf, sameIdentity, diffSnapshot, classifyWrite, restorePlan,
-  classifyRestore, matches, validateSettings, capabilitiesOf, withWhiteBalanceMode, MAX_JOB_PHOTOS} from './guard.mjs';
+  classifyRestore, matches, validateSettings, capabilitiesOf, withWhiteBalanceMode, MAX_JOB_PHOTOS,
+  FIELD, WB_KEYS, valuesEqual} from './guard.mjs';
 import {resolvePolicy} from './policy.mjs';
 import {loadLineage, originFor} from './lineage.mjs';
 import {groupScenes} from './scenes.mjs';
-import {decide} from './harmonize.mjs';
+import {decide, median} from './harmonize.mjs';
 import {buildPrompt, buildBatchPrompt, assessImage, assessBatch, aiProvider, BATCH_SIZE, pool} from './ai.mjs';
 import {runDoctor} from './doctor.mjs';
 import {previewBytes, savePreview, saveThumbnail} from './preview.mjs';
 import {childEnv} from './secrets.mjs';
 import {ENGINE_VERSION} from './version.mjs';
 import {whiteCastRegression} from './colour.mjs';
+import {comparableSubjects, skinMovedAgainstWB} from './consistency.mjs';
 import {assessmentKey, reusableAssessments, reuseSceneReferences} from './assessments.mjs';
 
 const argv = process.argv.slice(2);
@@ -137,13 +139,18 @@ async function runAnalysis(client, journal, dir) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tonepilot-previews-'));
   fs.chmodSync(tmp, 0o700);
   const previews = new Map();
+  const previewSizes = new Map();
   // Lightroom sometimes has no cached preview for a moment ("error loading thumb") while it
   // rebuilds one. Retry with a pause and another size before giving up on that photo.
   const fetchPreview = async id => {
     if (previews.has(id)) return fs.readFileSync(previews.get(id));
     let jpeg, lastError;
     for (const [attempt, size] of [640, 1024, 640, 320].entries()) {
-      try { jpeg = previewBytes(await client.tool('get_photo_preview', {photo_id: id, size})); break; }
+      try {
+        jpeg = previewBytes(await client.tool('get_photo_preview', {photo_id: id, size}));
+        previewSizes.set(id, size);
+        break;
+      }
       catch (e) {
         if (e.kind === 'closed') throw e;
         lastError = e;
@@ -192,7 +199,7 @@ async function runAnalysis(client, journal, dir) {
       }
       const metrics = runAnalyzer(previews.get(p.id), p.identity.path);
       saveThumbnail(previews.get(p.id), path.join(dir, 'thumbs', p.id + '.jpg'));
-      journal.append('photo-measured', {photo: p.id, previewHash: hash(jpeg), metrics,
+      journal.append('photo-measured', {photo: p.id, previewHash: hash(jpeg), previewSize: previewSizes.get(p.id), metrics,
         note: metrics ? undefined : 'Local measurement unavailable'});
     }
     s = reload(dir);
@@ -312,30 +319,33 @@ async function postCheck(client, journal, p, id) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tonepilot-check-'));
     try {
       const file = path.join(dir, 'after.jpg');
-      // Lightroom re-renders after an edit and sometimes answers "error loading thumb" for a
-      // moment: ask again, with a pause and another size, before giving up on this check.
-      let jpeg, lastError;
-      for (const [attempt, size] of [640, 1024, 640].entries()) {
-        try { jpeg = previewBytes(await client.tool('get_photo_preview', {photo_id: id, size})); break; }
-        catch (e) { if (e.kind === 'closed') throw e; lastError = e; await sleep(PREVIEW_RETRY_MS * (attempt + 1)); }
+      // Request the original size. Resizing a cached image also changes its hash.
+      const size = p.previewSize ?? 640;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (attempt) await sleep(PREVIEW_RETRY_MS * attempt);
+        try {
+          const jpeg = previewBytes(await client.tool('get_photo_preview', {photo_id: id, size}));
+          previewHash = hash(savePreview(jpeg, file));
+          if (previewHash !== p.previewHash) break;
+        } catch (e) { if (e.kind === 'closed' || attempt === 2) throw e; }
       }
-      if (!jpeg) throw lastError;
-      previewHash = hash(savePreview(jpeg, file));
-      metrics = runAnalyzer(file, null);
+      if (previewHash !== p.previewHash) metrics = runAnalyzer(file, null);
     } finally { fs.rmSync(dir, {recursive: true, force: true}); }
-    if (!metrics) issues.push('The after-edit visual check was unavailable. Review the photo in Lightroom; its setting read-back is recorded separately.');
     if (previewHash === p.previewHash) issues.push('Lightroom\'s preview has not updated yet; check the photo visually.');
     if (previewHash !== p.previewHash) {
+      if (!metrics) issues.push('The after-edit visual check was unavailable. Review the photo in Lightroom; its setting read-back is recorded separately.');
       const before = p.metrics, ev = (p.changes?.Exposure2012 ?? p.baseline.Exposure2012) - p.baseline.Exposure2012;
       if (before?.clip && metrics?.clip && metrics.clip.channel - before.clip.channel > 0.01)
         issues.push('Highlight clipping rose by ' + ((metrics.clip.channel - before.clip.channel) * 100).toFixed(1) + '% of the frame; check bright areas.');
       // Only exposure is predictable from the preview; tone sliders also move faces in shadow.
       const toneChanged = ['Highlights2012', 'Shadows2012', 'Whites2012', 'Blacks2012'].some(k => k in (p.changes || {}));
-      if (ev && !toneChanged && before?.subject?.method === 'face' && metrics?.subject?.method === 'face') {
+      if (ev && !toneChanged && comparableSubjects(before, metrics)) {
         const achieved = Math.log2(metrics.subject.luma / before.subject.luma);
         if (Math.abs(achieved - ev) > 0.3) issues.push('Face brightness moved ' + achieved.toFixed(2) + ' EV (expected ' + ev.toFixed(2) + ' EV); review this frame.');
       }
-      if (['Temperature', 'Tint', 'IncrementalTemperature', 'IncrementalTint'].some(k => k in (p.changes || {})) && whiteCastRegression(before, metrics))
+      if (!toneChanged && skinMovedAgainstWB(p, metrics))
+        issues.push('Skin colour moved against the white-balance adjustment. Check the face in Lightroom.');
+      if (WB_KEYS.some(k => k in (p.changes || {})) && whiteCastRegression(before, metrics))
         issues.push('White areas show a larger colour cast after the white-balance edit; check skin in Lightroom. This is an approximate check, not a quality score.');
     }
   } catch (e) {
@@ -547,6 +557,46 @@ async function doReconcile(client) {
 
 // ---- Read-only views ----
 
+// Compare verified read-back to today's sliders. Do not infer who changed
+// them, persist a preference, send data to a model or alter the journal.
+async function doCompare(client) {
+  const s = reload(safeDir(opt('session')));
+  const ids = s.order.filter(id => s.photos[id].state === 'applied' && s.photos[id].write?.outcome === 'verified');
+  if (!ids.length || deriveStatus(s).actions.reconcile) throw new Error('Compare after applying and verifying a pass.');
+  const keys = ['Exposure2012', ...WB_KEYS], fields = new Set([...keys, 'WhiteBalance'].map(k => FIELD[k]));
+  const adjustments = new Map();
+  let compared = 0, adjusted = 0;
+  for (const id of validateIDs(ids)) {
+    checkStop();
+    const p = s.photos[id], previous = p.after;
+    if (!previous?.values || !previous.snapshot || !p.identity?.path || p.restoreConflict) continue;
+    let now;
+    try { now = await getDevelop(client, id); }
+    catch (e) {
+      if (e.kind === 'tool' && /photo not found/i.test(e.message)) continue;
+      throw e;
+    }
+    if (!sameIdentity(p.identity, now.identity) || p.identity.captureTime !== now.identity.captureTime ||
+        !!previous.snapshot.full !== !!now.snapshot.full ||
+        diffSnapshot(previous.snapshot, now.snapshot).some(k => !fields.has(k))) continue;
+    const visible = keys.filter(k => Number.isFinite(previous.values[k]));
+    if (!visible.length || visible.some(k => !Number.isFinite(now.values[k]))) continue;
+    const changed = visible.filter(k => !valuesEqual(k, previous.values[k], now.values[k]));
+    compared++;
+    if (changed.length) adjusted++;
+    for (const k of changed) {
+      if (!adjustments.has(k)) adjustments.set(k, []);
+      adjustments.get(k).push(now.values[k] - previous.values[k]);
+    }
+  }
+  const settings = {};
+  for (const [key, values] of adjustments) {
+    const up = values.filter(v => v > 0).length;
+    settings[key] = {up, down: values.length - up, median: Math.round(median(values) * 100) / 100};
+  }
+  emit('complete', {state: 'read-only', comparison: {compared, adjusted, excluded: ids.length - compared, settings}});
+}
+
 const brief = view => ({status: view.status, label: view.label, counts: view.counts, actions: view.actions, attention: view.attention});
 
 function doSessions() {
@@ -648,7 +698,7 @@ async function doSelect(client) {
 
 const MUTATING = new Set(['analyze', 'apply', 'restore', 'reconcile', 'discard', 'reference']);
 async function main() {
-  if (!['doctor', 'inspect', 'analyze', 'apply', 'restore', 'reconcile', 'sessions', 'show', 'discard', 'select', 'reference'].includes(mode)) throw new Error('Unknown mode');
+  if (!['doctor', 'inspect', 'analyze', 'apply', 'restore', 'reconcile', 'sessions', 'show', 'discard', 'select', 'reference', 'compare'].includes(mode)) throw new Error('Unknown mode');
   if (mode === 'sessions') return doSessions();
   if (mode === 'show') return doShow();
   if (mode === 'doctor') return emit('complete', {state: 'read-only', ...(await runDoctor({live: flag('live')}))});
@@ -657,7 +707,7 @@ async function main() {
     acquireLock(runs, {mode, session});
   }
   if (mode === 'discard') return doDiscard();
-  if (mode === 'select' && readLock(runs)) throw new Error('TonePilot is still working in Lightroom; try again when it finishes.');
+  if (['select', 'compare'].includes(mode) && readLock(runs)) throw new Error('TonePilot is still working in Lightroom; try again when it finishes.');
   const client = await connectLightroom();
   if (client.kind === 'mcp' && client.serverInfo?.version && client.serverInfo.version !== TESTED_BRIDGE_VERSION)
     emit('warning', {message: 'Lightroom bridge ' + client.serverInfo.version + ' has not been verified with TonePilot (tested ' + TESTED_BRIDGE_VERSION + ').'});
@@ -667,6 +717,7 @@ async function main() {
     else if (mode === 'apply') await doApply(client);
     else if (mode === 'restore') await doRestore(client);
     else if (mode === 'select') await doSelect(client);
+    else if (mode === 'compare') await doCompare(client);
     else if (mode === 'reference') await doReference(client);
     else await doReconcile(client);
   } finally { await client.close(); }

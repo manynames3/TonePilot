@@ -24,7 +24,8 @@ console.log(JSON.stringify({
   clipAtEV: fx.clipAtEV || Array.from({length: 20}, (_, i) => clip + (i + 1) * 0.0005),
   grid: fx.grid || Array(48).fill(50),
   neutral: fx.neutral || {a: 0, b: 0, fraction: 0.2}, whites: whites || {a: 0, b: 0, fraction: 0.05},
-  faces: luma ? [{luma, lumaSRGB: 0.5, hue: fx.hue ?? 55, chroma: 20, area: 0.04}] : [],
+  faces: luma ? [{luma, lumaSRGB: 0.5, hue: fx.hue ?? 55, chroma: 20, area: 0.04,
+    ...(fx.lab ? {sampling: 'cheeks', box: [0.3, 0.4, 0.2, 0.2], lab: wbChanged ? fx.labAfter : fx.lab} : {})}] : [],
   persons: luma ? 1 : 0,
   subject: luma ? {method: 'face', luma, lumaSRGB: 0.5, count: 1, area: 0.04} : {method: 'none'},
   exif: fx.exif || undefined, ms: 3

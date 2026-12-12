@@ -333,7 +333,7 @@ struct NewPassView: View {
                     filenames(s)
                 }
                 if s.photos.contains(where: { !$0.isRaw }) {
-                    Note(icon: "info.circle", text: "White balance can't be changed on JPEG, HEIC or TIFF files through the Lightroom bridge. Those photos get exposure and tone corrections only.")
+                    Note(icon: "info.circle", text: "JPEG, HEIC and TIFF files need a bridge that supports relative white balance. The plan will show which adjustments are available.")
                 }
                 Note(icon: "rectangle.on.rectangle", text: "If nothing is selected, Lightroom reports every photo in the filmstrip. Check these are the photos you meant.")
             }

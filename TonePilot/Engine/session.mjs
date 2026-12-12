@@ -51,7 +51,7 @@ export function foldSession(records, {corrupt = null} = {}) {
         break;
       }
       case 'photo-unsupported': Object.assign(photo(r.photo), {state: 'unsupported', reason: r.reason}); break;
-      case 'photo-measured': Object.assign(photo(r.photo), {metrics: r.metrics || null, previewHash: r.previewHash, measureNote: r.note}); break;
+      case 'photo-measured': Object.assign(photo(r.photo), {metrics: r.metrics || null, previewHash: r.previewHash, previewSize: r.previewSize, measureNote: r.note}); break;
       case 'scenes':
         s.scenes = r.scenes;
         for (const sc of r.scenes) for (const id of sc.photos) if (s.photos[id]) s.photos[id].scene = sc.id;
@@ -210,7 +210,7 @@ export function photoView(p) {
     measurement: p.metrics ? {subject: p.metrics.subject?.method || 'none', faces: p.metrics.faces?.length || 0,
       subjectLuma: p.metrics.subject?.luma ?? null, highlightClip: p.metrics.clip?.channel ?? null,
       shadowClip: p.metrics.clip?.deepShadow ?? null} : null,
-    after: p.post?.metrics ? {subjectLuma: p.post.metrics.subject?.luma ?? null, highlightClip: p.post.metrics.clip?.channel ?? null} : null,
+    after: p.post?.metrics && p.post.previewHash !== p.previewHash ? {subjectLuma: p.post.metrics.subject?.luma ?? null, highlightClip: p.post.metrics.clip?.channel ?? null} : null,
     capabilities: p.capabilities || null, prior: p.prior,
     staleFields: p.staleFields || [], restoreConflict: p.restoreConflict || null,
     lightroomSnapshot: p.lrSnapshot?.created ? p.lrSnapshot.name : null,

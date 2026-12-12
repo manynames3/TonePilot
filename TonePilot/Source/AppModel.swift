@@ -5,7 +5,7 @@ import SwiftUI
 enum Route: Hashable { case setup, newPass, session(String) }
 
 struct Operation: Equatable {
-    enum Kind: String { case doctor, inspect, analyze, apply, restore, reconcile, discard, select, reference }
+    enum Kind: String { case doctor, inspect, analyze, apply, restore, reconcile, discard, select, reference, compare }
     let kind: Kind
     var title: String
     var detail: String = ""
@@ -99,7 +99,7 @@ final class AppModel: ObservableObject {
             return
         }
         session = wrapper.session
-        if approvals[id] == nil { approvals[id] = Set(wrapper.session.photos.filter { $0.state == "proposed" }.map(\.id)) }
+        if approvals[id] == nil { approvals[id] = Set(wrapper.session.photos.filter { $0.state == "proposed" && !$0.needsReview }.map(\.id)) }
     }
     private struct ShowWrapper: Decodable { let session: SessionView }
 
@@ -168,6 +168,36 @@ final class AppModel: ObservableObject {
         }
         openLightroom()
         return true
+    }
+
+    func compare(_ session: SessionView) async {
+        struct Response: Decodable {
+            struct Adjustment: Decodable { let up, down: Int; let median: Double }
+            struct Comparison: Decodable {
+                let compared, adjusted, excluded: Int
+                let settings: [String: Adjustment]
+            }
+            let comparison: Comparison
+        }
+        guard let result = await perform(.init(kind: .compare, title: "Comparing current Lightroom settings", sessionID: session.id),
+                                         ["--mode", "compare", "--session", session.dir]) else { return }
+        guard let c = try? JSONDecoder().decode(Response.self, from: result).comparison else {
+            notice = Notice(title: "Comparison unavailable", message: "TonePilot couldn't read the comparison. No photos were changed.")
+            return
+        }
+        var lines = [c.compared == 0 ? "No matching photos with comparable settings." :
+            "Exposure or white balance sliders changed on \(c.adjusted) of \(c.compared) photos since this pass."]
+        let labels = [("Exposure2012", "Exposure"), ("Temperature", "Temperature"), ("Tint", "Tint"),
+                      ("IncrementalTemperature", "Relative warmth"), ("IncrementalTint", "Relative tint")]
+        if c.adjusted > 0 { lines.append("\nMedian adjustment on each changed slider") }
+        for (key, label) in labels {
+            guard let delta = c.settings[key] else { continue }
+            let change = Format.delta(key, from: 0, to: delta.median)
+            lines.append("\(label)  \(change)   ·   \(delta.up) up, \(delta.down) down")
+        }
+        if c.excluded > 0 { lines.append("\nExcluded \(Format.plural(c.excluded, "photo")) with other edits or unmatched records.") }
+        lines.append("\nThis read-only check ignores white balance mode, rounding differences and settings Lightroom can't report. No preferences are saved.")
+        notice = Notice(title: "Changes since TonePilot", message: lines.joined(separator: "\n"))
     }
 
     func setReference(_ photo: PhotoView?, scene: SceneInfo, in s: SessionView) async {
@@ -256,6 +286,7 @@ final class AppModel: ObservableObject {
         case .reconcile: return "Could not check Lightroom"
         case .select: return "Could not show photos in Lightroom"
         case .reference: return "Could not update the scene reference"
+        case .compare: return "Could not compare Lightroom settings"
         default: return "TonePilot could not continue"
         }
     }

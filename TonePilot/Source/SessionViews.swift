@@ -111,6 +111,18 @@ struct SessionDetailView: View {
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Theme.line, lineWidth: 0.7))
             .padding(.top, 8)
             attentionCallout
+            if session.count("applied") > 0 && !session.actions.reconcile {
+                Button { Task { await model.compare(session) } } label: {
+                    Label("Compare my Lightroom adjustments", systemImage: "slider.horizontal.3")
+                }
+                .buttonStyle(QuietButtonStyle(color: Theme.ink))
+                .disabled(model.busy || session.running != nil)
+                .help("Check how exposure and white balance have changed since this pass. Read only.")
+            }
+            if session.actions.apply && review.contains(where: { $0.state == "proposed" && !approved.contains($0.id) }) {
+                Text("Edits marked for review start unchecked. Select each one you want to apply.")
+                    .font(Theme.secondary).foregroundStyle(Theme.muted)
+            }
             if !review.isEmpty || ui.reviewOnly {
                 Toggle("Only photos that need review", isOn: $ui.reviewOnly).font(Theme.secondaryStrong)
             }

@@ -1,4 +1,4 @@
-# TonePilot engine — v0.6.2
+# TonePilot engine — v0.6.3
 
 A Node.js process the Mac app launches for every operation. It is the only component that talks to Lightroom, and the only one that can write.
 
@@ -17,6 +17,7 @@ Mac app ──args──▶ engine.mjs ──TCP (localhost, token)──▶ Ton
 |---|---|---|---|
 | `doctor [--live]` | read | no | Setup checklist with fixes |
 | `inspect` | read | no | Current selection (IDs, filenames, formats) |
+| `compare --session dir` | read | no | Compare current exposure and WB sliders with verified read-back. Skip photos with changed identity or other visible Develop edits. |
 | `analyze --ids … --look … --strength … [--resume dir]` | read | yes | Baselines → measurements → scenes → AI → plan |
 | `apply --session dir --confirm [--only ids]` | **write** | yes | Reconcile, then write approved edits one photo at a time |
 | `restore --session dir --confirm [--only ids]` | **write** | yes | Undo this session's writes where untouched since |
@@ -70,7 +71,7 @@ Photo states: `pending → baselined → proposed | skipped | flagged | unsuppor
 
 ## Decision pipeline
 
-1. **Measure** each Lightroom-rendered preview on device: dominant faces' linear brightness and CIELAB skin colour, highlight headroom (fraction of pixels that would clip at +0.05 … +1.0 EV), a 4×4 Lab descriptor, EXIF from the original file.
+1. **Measure** both cheek patches when each has enough usable pixels. Fall back to the central face region if either fails. Equally prominent faces share weight in exposure stops. Check highlight headroom, scene colour and EXIF locally.
 2. **Group scenes** in capture order. Hard splits: camera body, flash on/off, > 30 min. Soft cues (scored): > 5 min, metered light change, as-shot WB change, surroundings — the last only counts fully once time has passed.
 3. **Assess** with the model: illuminant, mixed light, backlight, intent, skin cast, subject exposure, proposed values, confidence — strict JSON.
 4. **Decide** per scene: gate by confidence and intent; exposure target = median of the agreeing frames' implied face brightness; WB = scene median in mired, or AWB-drift sync; tone = own proposal blended with the scene median, plus the look's bias; every value scaled by strength, dead-banded, clip-guarded, clamped from origin, then re-validated by `guard.mjs`.
@@ -85,4 +86,4 @@ Single-photo analysis reuses a successful assessment only for identical observed
 
 An approved scene reference is journaled before replanning and keeps its analyzed settings. Exposure requires a reliable face on the reference; RAW WB guides only frames without their own skin correction. Changed reference identity/settings are refused before approval and dependent writes. A plan revision cannot be applied until complete, and cannot start after an apply attempt. Explicit reference timestamps, including resets in older sessions, govern exact-matching future passes.
 
-Usable full-person highlight measurements protect the detected people and clothing; missing/invalid/incomplete evidence retains whole-frame protection. Possible background clipping is disclosed. A fresh after-edit preview also checks for a gross increase in white-surface cast. These are approximate checks; neither read-back nor these measurements establishes photographic quality. No automatic corrective write follows a warning.
+People and clothing supply the highlight check when the measurement covers every face. Other frames use the whole preview. The planner checks the rounded 0.01 EV adjustment against the interpolated curve. After apply, the engine retries unchanged previews at the original request size. The scene comparison checks the number, sampling method and overlap of dominant faces when available. The RAW skin warning checks for a large colour change opposite the planned WB direction on comparable cheeks. The projection uses an approximate neutral response and compensates for brightness. The warning never triggers another write.

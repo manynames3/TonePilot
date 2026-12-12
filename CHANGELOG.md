@@ -2,14 +2,22 @@
 
 Every claim here is backed by [docs/EVIDENCE.md](docs/EVIDENCE.md), which keeps real, simulated and unmeasured results apart.
 
-## Unreleased
+## 0.6.3 — developer preview (December 12, 2026)
+
+- **Portrait measurements.** The analyzer samples both cheeks when possible and balances equally prominent faces in exposure stops. It falls back to a wider patch when needed.
+- **Exposure.** The planner checks highlights at 0.01 EV increments and can keep a smaller shared lift when one frame is limited. A contradictory assessment no longer steers neighbouring exposures.
+- **White balance.** Temperature and tint are checked separately. Mixed light has its own group. A scene target cannot reverse a valid skin correction.
+- **Review.** Proposals needing review start unchecked. The engine retries unchanged previews and checks comparable faces for unexpected colour movement after RAW edits. The new read-only comparison shows adjustment directions and median changes since a verified pass.
+- **Offline replay.** The predicted skin-brightness range averaged 0.49 EV across 14 overlapping groups, down from 0.51 EV on the prior planner. RAW slider spreads and review counts increased relative to that planner. See the evidence log for the tradeoffs. Real quality and restore remain unverified.
+
+### Earlier work included in this preview
 
 - **Getting started now says how to start the Lightroom plug-in's server** (and to tick auto-start), in the README and in Setup's fix text: an installed plug-in is not a connected one.
-- **Skin first, and the same across a scene.** Frames shot in the same light now end on one shared white balance, set from the skin verdicts of all of them (each frame votes; the middle value wins; a frame whose own answer clearly differs keeps its own). A face more than ±0.25 EV away from its scene is brought to that band when the AI agrees it is off, half-way (at most 0.3 EV) when the AI called it fine, and never against the AI's judgment. The colour target is **neutral to slightly warm, no green or magenta**: slight warmth on white surfaces (up to b* +2.5, provisional) is left alone, cool is corrected, and the AI is told the same.
-- **A consistency score per scene.** Each scene header and the report show how far apart skin brightness is across its faces: before, as planned, and as measured from Lightroom's fresh previews once the scene's edits are in. Deliberate looks (silhouette, low-key, high-key) are not counted.
-- **Hard rule: a plan never leaves a scene's skin brightness less even than it found it.** An exposure change that would is withdrawn and that photo is left for you.
+- **Scene matching.** The planner uses a ±0.25 EV skin-brightness band and allows natural variation between people. The colour target allows slight warmth and checks for green or magenta.
+- **Scene summaries.** Session headers report the skin-brightness range across measured frames before editing, as planned and after applying when comparable measurements exist.
+- **Evenness check.** The planner limits or withholds changes when the predicted brightness range among judged frames would widen by more than 0.05 EV.
 - **Fixed: a photo already past the current strength's limit was pushed back against its own evidence.** After a Stronger pass, analyzing again at Balanced could warm a photo whose skin was judged too warm (and darken one judged too dark), because the smaller limit was applied as a target. Limits now only ever stop a change.
-- **On the stored assessments of real photos (offline replay, no new AI calls, nothing written):** across 14 scenes the spread of skin brightness goes 0.57 → 0.51 EV (the previous rules: 0.53), 5 scenes more even and none less; across 12 RAW scenes the spread of white-balance settings goes 11.9 → 10.6 mired where the previous rules widened it to 14.2. This is consistency of the plan, not proof that the result looks better; the new prompt line has not been run on real photos yet.
+- **Historical replay.** The November 13 evidence entry records the previous planner results on stored assessments.
 
 - **Thumbnails for recognising frames.** Each review card shows a small copy (240 px, about 9 KB) of the Lightroom preview TonePilot already fetched, and each scene has a filmstrip that jumps to a card. They live in the session's private folder, never appear in reports, and are removed when the session is discarded. Measured cost: about 16 ms per photo. Lightroom remains the place to look at photos; there is no zoom or browsing.
 - **Clearer screens.** Sessions are named after their photos ("4D6A8833 – 8852") instead of only a time; an edited photo leads with TonePilot's own reason and keeps the AI's per-photo note in the details, so the two can't appear to contradict each other; plainer wording for scene-matched exposure and for JPEG/HEIC white balance; one prompt instead of two when Lightroom isn't connected; labelled "Options" menus; warnings no longer cut off; the privacy line now says previews are up to 1,024 px.
