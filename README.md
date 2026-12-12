@@ -2,7 +2,7 @@
 
 ### A careful, scene-aware first pass for Lightroom Classic.
 
-For portrait, family, wedding and event photographers who already know how to edit and are tired of fixing the same exposure and white-balance drift frame after frame. You select photos in Lightroom; TonePilot groups them into lighting scenes, proposes small corrections that make each scene consistent, and writes only the edits you approve. Lightroom stays your editor.
+A wedding party steps from open shade into the reception hall. You want the portraits within each group to match, and you want the room to keep its warmth. Select the frames in Lightroom Classic and TonePilot groups them by light, proposes exposure and white balance, and lets you decide which changes to apply.
 
 > [!IMPORTANT]
 > **Developer preview · v0.6.2 · not for client work yet.** The engine includes automated safety and recovery tests against a simulated Lightroom, including killed processes and a dying bridge. The current test inventory and real-world checks are recorded in the evidence log. In real Lightroom, TonePilot has made 46 Develop writes (43 RAW, 3 HEIC), all verified by read-back, including 36 white-balance corrections on RAW, and has compared AI services and models read-only on real photos. **Restore on real photos, the test-catalog protocol and a photographic-quality benchmark have not been run yet.** Time savings are unmeasured. See the [changelog](CHANGELOG.md) and [what has actually been measured](docs/EVIDENCE.md).
@@ -17,12 +17,19 @@ For portrait, family, wedding and event photographers who already know how to ed
 
 <sub>Screens use synthetic demo data from the test harness, not real photographs.</sub>
 
-## Recent engineering work
+## Review a scene
+
+1. **Find the frame.** Use the scene filmstrip and review-card thumbnails to identify the photo, then judge colour and detail in Lightroom. The small previews stay in the session folder and are excluded from reports.
+2. **Compare skin tones.** Frames in the same light share a white-balance target based on the median skin assessment. The target leaves a little warmth. Look for mixed light before approving the group.
+3. **Check the outliers.** The scene header and report show skin-brightness consistency. When the assessment agrees, the planner brings faces outside the scene’s ±0.25 EV band toward its edge. It rejects plans that make measured skin brightness less even.
+4. **Approve individual corrections.** Open a frame in Lightroom if the scene score and your eye disagree. The score measures consistency, and you still decide whether the photograph looks right.
+
+## Engineering and verification
 
 - **Consistent repeat passes and scene references.** Identical single-photo inputs reuse prior assessments; explicit reassessment remains available. Keep an approved frame as the scene target and review exceptions in Lightroom. Fresh model benchmarks remain separate from reuse.
 - **Subject highlight protection and WB result alarms.** Detected people, including clothing, can supply a separate highlight check; unreliable measurements retain whole-frame protection. A fresh after-edit preview can flag a larger measured white cast. These changes are tested synthetically; real photographic quality remains unmeasured.
 
-- **Scene-aware exposure and white balance.** The latest rules refine exposure sharing between comparable frames, combine measured and model-based colour evidence, and flag disagreement for review. Exposure and white balance are the default correction scope.
+- **Recovery after interruption.** The engine records write intent before it calls Lightroom and checks the returned values afterward. The [evidence log](docs/EVIDENCE.md) separates simulated failures from checks on real photographs.
 - **A consistent AI interface.** Provider selection, pinned model settings and recorded assessments support repeatable comparisons. Credentials stay separate from the Lightroom bridge.
 - **Quality checks with controls.** Read-only comparisons can use the photographer's finished edits. An automated judge uses approximate renders, identical-image controls and deliberately wrong edits; its current noise does not establish editing quality or superiority.
 
