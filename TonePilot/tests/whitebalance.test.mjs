@@ -81,7 +81,7 @@ test('the model is told how relative white balance works, with measured colour e
   assert.match(p, /SKIN TONE \(required, every photo\)/);
   assert.match(p, /Lightroom relative steps/);
   assert.match(p, /"hueDeg":38/);
-  assert.match(p, /neutralAreasCast/);
+  assert.doesNotMatch(p, /neutralAreasCast|whiteSurfacesCast/, 'independent cast checks stay local');
   assert.match(p, /Enabled corrections: wb, exposure\./);
 });
 
@@ -132,6 +132,25 @@ test('a too-cool skin verdict on RAW becomes a Kelvin change, scaled and capped 
   assert.match(d.rationale.join(' '), /Skin tone too cool and green: AI suggested \+400 K temperature, \+5 tint\./);
 });
 
+test('conflicting model values cannot write WB through the changes list or reverse the skin verdict', () => {
+  for (const mode of ['kelvin', 'relative']) {
+    const temp = mode === 'kelvin' ? 'Temperature' : 'IncrementalTemperature';
+    const tint = mode === 'kelvin' ? 'Tint' : 'IncrementalTint';
+    const p = skinPhoto(mode, 'too-cool-and-magenta', mode === 'kelvin' ? -250 : -8, -5);
+    p.ai.proposed = {[temp]: p.baseline[temp] - 10, [tint]: p.baseline[tint] + 5};
+    const d = decideOne(p);
+    assert.deepEqual(d.changes, {[tint]: p.baseline[tint] - 4});
+    assert.ok(d.reviewRecommended);
+    assert.match(d.warnings.join(' '), /temperature/i);
+    const q = skinPhoto(mode, 'correct', 0, 0);
+    q.ai.proposed = p.ai.proposed;
+    assert.deepEqual(decideOne(q).changes, {});
+    const wrong = skinPhoto(mode, 'too-green', 0, -6);
+    assert.equal(decideOne(wrong).status, 'flagged');
+    assert.deepEqual(decideOne(wrong).changes, {});
+  }
+});
+
 test('the same verdict on HEIC becomes a relative change', () => {
   const d = decideOne(skinPhoto('relative', 'too-cool', 10, 0));
   assert.equal(d.changes.IncrementalTemperature, 8);
@@ -164,6 +183,16 @@ const castPhoto = (whites, ai = {}) => ({id: 'p', state: 'baselined',
     skinTone: {verdict: 'correct', temperatureShift: 0, tintShift: 0, note: ''}, reason: 'r', ...ai}});
 const decideStrong = p => decide({photos: [p], scenes: [{id: 'S1', photos: ['p'], flash: false}],
   policy: resolvePolicy('Natural', 'Stronger'), enabled: {wb: true, exposure: true, tone: false}}).p;
+
+test('a cooler background cannot supply its own corroboration or move natural skin in mixed light', () => {
+  const p = castPhoto({a: 3, b: -4}, {mixedLighting: true});
+  const prompt = buildPrompt({photo: p, scene: {id: 'S1', photos: ['p']}, policy: resolvePolicy('Natural', 'Balanced'),
+    enabled: {wb: true, exposure: true, tone: false}});
+  assert.doesNotMatch(prompt, /whiteSurfacesCast|Do not answer "correct"|"a":3/);
+  assert.deepEqual(decideStrong(p).changes, {});
+  p.ai.skinTone = {verdict: 'too-warm', temperatureShift: -200, tintShift: 0};
+  assert.equal(decideStrong(p).changes.Temperature, 4750);
+});
 
 test('when the AI calls skin natural, a cast on white surfaces is corrected only half-way, and flagged for a look', () => {
   const d = decideStrong(castPhoto({a: 3.4, b: -2.66}));

@@ -137,6 +137,62 @@ test('one confidence bar at every strength; skipped and uncertain photos are nev
   }
 });
 
+test('a dark face gets the largest safe slider step even when a coarse highlight step would discard the correction', () => {
+  const policy = resolvePolicy('Natural', 'Stronger');
+  const p = photo({face: 0.05, ai: {subjectExposure: 'under', proposed: {Exposure2012: 0.52}},
+    clipAtEV: [0.001, ...Array(19).fill(0.006)]});
+  const d = decide({photos: [p], scenes: scene([p]), policy, enabled: ALL});
+  assert.equal(ev(d, p), 0.09);
+  assert.ok(newClipFraction(p.metrics, 0.09) <= policy.maxNewClipFraction + 1e-9);
+  assert.ok(newClipFraction(p.metrics, 0.10) > policy.maxNewClipFraction);
+});
+
+test('scene matching never darkens an underexposed face or lifts an overexposed one', () => {
+  for (const [face, subjectExposure, Exposure2012] of [[0.14, 'under', 0.1], [0.10, 'over', -0.1]]) {
+    const p = photo({face, iso: 'ISO 800', ai: {subjectExposure, proposed: {Exposure2012}}});
+    const ps = [photo(), photo(), p];
+    const d = decide({photos: ps, scenes: scene(ps), policy: resolvePolicy('Natural', 'Stronger'), enabled: ALL});
+    assert.equal(ev(d, p), 0);
+    assert.equal(d[p.id].status, 'flagged');
+    assert.doesNotMatch(d[p.id].rationale.join(' '), /matched to the scene/);
+  }
+});
+
+test('a highlight-limited pair keeps the largest common safe lift in either order', () => {
+  for (const reverse of [false, true]) {
+    const ai = {subjectExposure: 'under', proposed: {Exposure2012: 0.5}};
+    const ps = [photo({ai}), photo({ai, clipAtEV: [...Array(4).fill(0.001), ...Array(16).fill(0.1)]})];
+    if (reverse) ps.reverse();
+    const d = decide({photos: ps, scenes: scene(ps), policy: resolvePolicy('Natural', 'Stronger'), enabled: ALL});
+    for (const p of ps) {
+      assert.equal(ev(d, p), 0.2);
+      assert.equal(d[p.id].status, 'proposed');
+      assert.doesNotMatch(d[p.id].rationale.join(' '), /\+0\.50 EV/);
+    }
+  }
+});
+
+test('an underexposed face blocked by highlights is called out even when white balance can be fixed', () => {
+  for (const wb of [true, false]) {
+    const p = photo({clipAtEV: Array(20).fill(0.1), ai: {subjectExposure: 'under', proposed: {Exposure2012: 0.5},
+      skinTone: {verdict: 'too-cool', temperatureShift: 250, tintShift: 0}}});
+    const d = decide({photos: [p], scenes: scene([p]), policy: resolvePolicy('Natural', 'Stronger'), enabled: {...ALL, wb}})[p.id];
+    assert.equal(d.status, wb ? 'proposed' : 'flagged');
+    assert.ok(d.reviewRecommended);
+    assert.match(wb ? d.warnings.join(' ') : d.reason, /highlight/i);
+    assert.ok(!('Exposure2012' in d.changes));
+  }
+});
+
+test('a scene without a safe lift reports zero planned EV instead of claiming a sub-threshold change', () => {
+  const p = photo({face: 0.03, ai: {subjectExposure: 'under', proposed: {Exposure2012: 0.6}},
+    clipAtEV: Array(20).fill(0.016)});
+  const d = decide({photos: [p], scenes: scene([p]), policy: resolvePolicy('Natural', 'Balanced'), enabled: ALL})[p.id];
+  assert.equal(d.status, 'flagged');
+  assert.doesNotMatch(d.rationale.join(' '), /limited to \+0\.01/);
+  assert.match(d.rationale.join(' '), /unchanged.*highlight/i);
+});
+
 test('highlight protection limits brightening when it would clip detail', () => {
   n = 0;
   const steep = Array.from({length: 20}, (_, i) => 0.001 + (i + 1) * 0.002);   // clips fast
@@ -195,6 +251,16 @@ test('skin-hue outliers inside a scene are flagged for review, not auto-correcte
   const d = decide({photos: ps, scenes: scene(ps), policy: resolvePolicy('Natural', 'Balanced'), enabled: ALL});
   assert.ok(d[ps[2].id].warnings.some(w => /Skin hue differs/.test(w)));
   assert.deepEqual(d[ps[2].id].changes, {});
+});
+
+test('skin hue wraps at zero, and deliberate looks never receive scene WB or contribute hue warnings', () => {
+  const group = [photo({hue: 358}), photo({hue: 1}), photo({hue: 3}),
+    photo({hue: 65, temp: 4600, ai: {intent: 'silhouette', skinTone: {verdict: 'too-cool', temperatureShift: 250, tintShift: 0}}})];
+  const d = decide({photos: group, scenes: scene(group), policy: resolvePolicy('Natural', 'Stronger'), enabled: ALL});
+  for (const p of group) {
+    assert.deepEqual(d[p.id].changes, {});
+    assert.doesNotMatch(d[p.id].warnings.join(' '), /Skin hue differs/);
+  }
 });
 
 test('model output is normalized against a strict schema', () => {

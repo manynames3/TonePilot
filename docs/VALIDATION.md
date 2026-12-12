@@ -1,10 +1,10 @@
 # Validation gates
 
-TonePilot moves forward only when a gate passes with real evidence. Status as of v0.6.2 (October 30, 2026).
+TonePilot moves forward only when a gate passes with real evidence. Status as of v0.6.3 (December 12, 2026).
 
 | Gate | What it proves | Status |
 |---|---|---|
-| G0 | Safety logic under failure, simulated | **Passed** — 219 automated tests, mutation-checked |
+| G0 | Safety logic under failure, simulated | **Passed** — 242 automated tests, mutation-checked |
 | G1 | Real writes, verification and restore on a disposable catalog | **Not run** — needs the photographer's go-ahead and a sandbox catalog |
 | G2 | Real read-only analysis on representative RAW galleries | **Partial** — HEIC and RAW analysis, including 20 RAW from one shoot; representative galleries still needed |
 | G3 | Photographic quality, blind | **Not run** — needs ≥ 100 held-out photos and independent raters |

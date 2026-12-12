@@ -98,6 +98,27 @@ test('after-edit checks flag a larger measured white cast without claiming that 
   } finally { x.cleanup(); }
 });
 
+test('fresh cheek measurements warn on a strong colour shift opposite the requested WB, without another write', () => {
+  for (const [temperatureShift, tintShift, verdict, labAfter, warn] of [
+    [0, -5, 'too-magenta', [50, 23, 16], true],
+    [0, -5, 'too-magenta', [50, 15, 16], false],
+    [300, 0, 'too-cool', [50, 18, 11], true],
+    [300, 0, 'too-cool', [50, 18, 16.5], false],
+    [0, -5, 'too-magenta', [72, 24, 21.33], false]
+  ]) {
+    const x = setup({photos: {101: rawPhoto('A.CR3', {metrics: {faceLuma: 0.12, lab: [50, 18, 16], labAfter}})},
+      extra: {aiDefault: {confidence: 0.95, subjectExposure: 'ok', skinTone: {verdict, temperatureShift, tintShift}, changes: []}}});
+    try {
+      const dir = x.analyze(['101']);
+      assert.equal(x.run(['--mode', 'apply', '--session', dir, '--confirm']).status, 0);
+      const p = x.show(dir).photos[0];
+      assert.equal(p.write.outcome, 'verified');
+      assert.equal(p.warnings.some(w => /skin colour moved/i.test(w)), warn, JSON.stringify(labAfter));
+      assert.equal(x.get().writes.length, 1);
+    } finally { x.cleanup(); }
+  }
+});
+
 test('a photographer edit to a reference is detected before choosing it and again before any dependent write', () => {
   for (const when of ['before-reference', 'before-apply']) {
     const x = setup({photos: {101: rawPhoto('A.CR3'), 102: rawPhoto('B.CR3', {shutterSpeed: '1/500 sec', metrics: {faceLuma: 0.06, clip: 0, clipAtEV: Array(20).fill(0)}})}});
@@ -139,6 +160,54 @@ test('model repeatability reports reject reused assessments rather than reportin
   } finally { x.cleanup(); }
 });
 
+test('stale Lightroom previews are retried at the same size and never shown as after measurements', () => {
+  for (const stalePreviews of [1, 3]) {
+    const x = setup({photos: {101: rawPhoto('A.CR3')}});
+    try {
+      const dir = x.analyze(['101']);
+      x.set(s => { s.faults = {stalePreviews, before: s.photos[101].settings}; });
+      assert.equal(x.run(['--mode', 'apply', '--session', dir, '--confirm']).status, 0);
+      const p = x.show(dir).photos[0];
+      assert.equal(p.write.outcome, 'verified');
+      assert.deepEqual(x.get().afterSizes, stalePreviews === 1 ? [640, 640] : [640, 640, 640]);
+      assert.equal(Boolean(p.after), stalePreviews === 1);
+      assert.equal(p.warnings.some(w => /not updated/.test(w)), stalePreviews === 3);
+      assert.equal(x.get().writes.length, 1);
+    } finally { x.cleanup(); }
+  }
+});
+
+test('compare reads current adjustments only for verified matching photos, excludes unrelated edits and makes no writes', () => {
+  for (const bridge of ['mcp', 'tonepilot']) {
+    const x = setup({bridge, photos: {101: rawPhoto('A.CR3'), 102: rawPhoto('B.CR3'), 103: rawPhoto('C.CR3'), 104: rawPhoto('D.CR3')}});
+    try {
+      const dir = x.analyze(['101', '102', '103', '104']);
+      const compare = () => x.run(['--mode', 'compare', '--session', dir]);
+      assert.equal(compare().status, 1);
+      assert.equal(x.run(['--mode', 'apply', '--session', dir, '--confirm']).status, 0);
+      const before = x.journal(dir);
+      x.set(s => {
+        const a = s.photos[101].settings;
+        a.exposure += 0.3; a.tint -= 4; a.temperature += 200;
+        s.photos[102].path = '/Other/Catalog/B.CR3';
+        s.photos[103].settings.contrast += 10;
+      });
+      const result = compare();
+      assert.equal(result.status, 0, result.error?.message);
+      const {comparison: c} = result.complete;
+      assert.deepEqual([c.compared, c.adjusted, c.excluded], [2, 1, 2]);
+      assert.equal(c.settings.Exposure2012.median, 0.3);
+      assert.equal(c.settings.Temperature.median, 200);
+      assert.equal(c.settings.Tint.median, -4);
+      assert.doesNotMatch(JSON.stringify(c), /\.CR3|Volumes/);
+      x.set(s => { delete s.photos[102]; });
+      assert.deepEqual(compare().complete?.comparison, c, 'a removed photo does not block the rest of the comparison');
+      assert.equal(x.get().writes.length, 4);
+      assert.deepEqual(x.journal(dir), before);
+    } finally { x.cleanup(); }
+  }
+});
+
 test('an unavailable after-edit measurement is shown as a review warning while setting verification remains intact', () => {
   const x = setup({photos: {101: rawPhoto('A.CR3', {metrics: {faceLuma: 0.12, clip: 0, failAfterWrite: true}})}});
   try {
@@ -149,6 +218,32 @@ test('an unavailable after-edit measurement is shown as a review warning while s
     assert.equal(p.reviewRecommended, true);
     assert.ok(p.warnings.some(w => /visual check.*unavailable|could not.*measur/i.test(w)), JSON.stringify(p.warnings));
   } finally { x.cleanup(); }
+});
+
+test('an unchanged preview, changed face count or stale photo never qualifies as measured scene improvement', async () => {
+  const {sceneConsistency} = await import('../Engine/consistency.mjs');
+  const metrics = (luma, count) => ({subject: {method: 'face', luma, area: 0.1, count}});
+  const a = {state: 'applied', baseline: {Exposure2012: 0}, changes: {Exposure2012: 0.5},
+    metrics: metrics(0.1, 1), previewHash: 'before', post: {metrics: metrics(0.1, 1), previewHash: 'before'}};
+  const b = {state: 'skipped', metrics: metrics(0.15, 1)};
+  assert.equal(sceneConsistency([a, b]).measured, null);
+  a.post = {previewHash: 'after', metrics: metrics(0.15, 2)};
+  assert.equal(sceneConsistency([a, b]).measured, null);
+  a.post.metrics = metrics(0.15, 1);
+  assert.equal(sceneConsistency([a, b]).measured.brightnessEV, 0);
+  assert.equal(sceneConsistency([a, {...b, state: 'stale'}]).measured, null);
+});
+
+test('all dominant face patches must be comparable to claim a measured change', async () => {
+  const {sceneConsistency} = await import('../Engine/consistency.mjs');
+  const metrics = (luma, x, sampling) => ({subject: {method: 'face', luma, count: 2}, faces: [
+    {box: [0.1, 0.3, 0.2, 0.2], sampling: 'cheeks'}, {box: [x, 0.3, 0.2, 0.2], sampling}]});
+  const a = {state: 'applied', metrics: metrics(0.1, 0.5, 'cheeks'), previewHash: 'a'};
+  const b = {state: 'skipped', metrics: metrics(0.2, 0.5, 'cheeks')};
+  for (const [x, sample, valid] of [[0.5, 'region', false], [0.8, 'cheeks', false], [0.51, 'cheeks', true]]) {
+    a.post = {previewHash: 'b', metrics: metrics(0.2, x, sample)};
+    assert.equal(!!sceneConsistency([a, b]).measured, valid);
+  }
 });
 
 // ---- Skin-first consistency within a scene ----
@@ -174,6 +269,96 @@ test('an unavailable after-edit measurement is shown as a review warning while s
     return {d, after: ps.map(p => ({...p, changes: d[p.id].changes}))};
   };
   const evOf = (d, p) => (d[p.id].changes.Exposure2012 ?? 0);
+
+  test('replay reports omitted and reversed skin directions separately from WB slider spread', async () => {
+    const {directionCounts} = await import('../Benchmarks/replay.mjs');
+    const cool = () => frame({skin: {verdict: 'too-cool-and-magenta', temperatureShift: 200, tintShift: -4}});
+    const ps = [cool(), cool(), cool(), cool()];
+    ps[0].changes = {Temperature: 5100, Tint: 8};
+    ps[1].changes = {Temperature: 4900};
+    ps[2].ai.confidence = 0.72;
+    ps[3].ai.skip = true;
+    assert.deepEqual(directionCounts(ps, resolvePolicy('Natural', 'Balanced')), {followed: 2, omitted: 1, reversed: 1});
+  });
+
+  test('mixed skin corrections do not set WB for clean neighbours', () => {
+    const mixed = () => frame({ai: {mixedLighting: true}, skin: {verdict: 'too-magenta', temperatureShift: 0, tintShift: -4}});
+    const ps = [mixed(), mixed(), frame()];
+    const {d} = plan(ps);
+    assert.equal(d[ps[0].id].changes.Tint, 6);
+    assert.deepEqual(d[ps[2].id].changes, {});
+  });
+
+  test('mixed light with agreeing skin evidence shares a separate target without leading clean frames', () => {
+    const mixed = tintShift => frame({ai: {mixedLighting: true}, skin: {verdict: 'too-magenta', temperatureShift: 0, tintShift}});
+    const ps = [mixed(-3), mixed(-5), frame()];
+    const {d} = plan(ps);
+    assert.equal(d[ps[0].id].changes.Tint, 6);
+    assert.equal(d[ps[1].id].changes.Tint, 6);
+    assert.deepEqual(d[ps[2].id].changes, {});
+  });
+
+  test('contradictory model numbers do not vote against valid neighbours', () => {
+    const a = frame({face: 0.09, ai: {subjectExposure: 'under', proposed: {Exposure2012: -0.3}},
+      skin: {verdict: 'too-cool', temperatureShift: -200, tintShift: 0}});
+    const b = frame({face: 0.13, skin: {verdict: 'too-cool', temperatureShift: 200, tintShift: 0}});
+    a.exif = b.exif = {};
+    const {d} = plan([a, b]);
+    assert.equal(evOf(d, b), 0);
+    assert.equal(d[b.id].changes.Temperature, 5200);
+    assert.ok(evOf(d, a) > 0);
+    assert.ok(!('Temperature' in d[a.id].changes));
+  });
+
+  test('partial exposure cannot move a validated plan back outside its cumulative cap', () => {
+    const a = frame({ai: {subjectExposure: 'under', proposed: {Exposure2012: -0.4}}});
+    const b = frame({ai: {subjectExposure: 'under', proposed: {Exposure2012: 0.4}}});
+    a.baseline.Exposure2012 = -0.8;
+    b.metrics.clipAtEV = [0.001, 0.001, ...Array(18).fill(0.1)];
+    const {d} = plan([a, b], 'Balanced');
+    assert.ok(!('Exposure2012' in d[a.id].changes));
+    assert.ok(!('Exposure2012' in d[b.id].changes));
+  });
+
+  test('agreeing RAW skin votes converge on the same final sliders at Balanced strength', () => {
+    const ps = [frame({temp: 5000, tint: 10, skin: {verdict: 'too-cool-and-magenta', temperatureShift: 330, tintShift: -5}}),
+      frame({temp: 5100, tint: 12, skin: {verdict: 'too-cool-and-magenta', temperatureShift: 230, tintShift: -7}})];
+    const {after} = plan(ps, 'Balanced');
+    assert.deepEqual(after[0].changes, after[1].changes);
+    assert.ok(after[0].changes.Temperature > 5250 && after[0].changes.Temperature < 5300);
+    assert.equal(after[0].changes.Tint, 6);
+  });
+
+  test('agreeing skin corrections converge on an actionable shared WB when the median lands in a deadband', () => {
+    const ps = [10, 10, 7].map(tint => frame({tint, skin: {verdict: 'too-magenta', temperatureShift: 0, tintShift: -4}}));
+    const {after} = plan(ps, 'Balanced');
+    const tints = after.map(p => p.changes.Tint ?? p.baseline.Tint);
+    assert.ok(Math.max(...tints) - Math.min(...tints) <= 1, tints.join(','));
+    assert.ok(tints[2] <= 5, 'the last frame still needs less magenta');
+  });
+
+  test('tint-only noise is smoothed even without a temperature vote, and never changes Kelvin', () => {
+    const ps = [-3, -5, -7].map(tintShift => frame({skin: {verdict: 'too-magenta', temperatureShift: 0, tintShift}}));
+    const {d} = plan(ps);
+    for (const p of ps) assert.deepEqual(d[p.id].changes, {Tint: 5});
+    const cool = frame({skin: {verdict: 'too-cool', temperatureShift: 150, tintShift: 0}});
+    const warmer = frame({skin: {verdict: 'too-cool', temperatureShift: 180, tintShift: 0}});
+    const split = plan([ps[0], cool, warmer]).d;
+    assert.deepEqual(split[ps[0].id].changes, {Tint: 7});
+    assert.ok(!('Tint' in split[cool.id].changes));
+  });
+
+  test('skin corrections survive a nearby scene target that would cancel or reverse either WB axis', () => {
+    const cool = {verdict: 'too-cool-and-magenta', temperatureShift: 120, tintShift: -2};
+    const warm = {verdict: 'too-warm-and-green', temperatureShift: -100, tintShift: 2};
+    const ps = [frame({skin: cool}), frame({skin: warm}), frame({skin: warm})];
+    const {d} = plan(ps);
+    assert.equal(d[ps[0].id].changes.Temperature, 5120);
+    assert.equal(d[ps[0].id].changes.Tint, 8);
+    const pair = plan(ps.slice(0, 2)).d;
+    assert.equal(pair[ps[0].id].changes.Tint, 8);
+    assert.equal(pair[ps[1].id].changes.Tint, 12);
+  });
 
   test('faces in one scene are brought within a band of the scene\'s level when the model also saw them as off; frames inside it are left alone', () => {
     n = 0;
@@ -234,8 +419,8 @@ test('each scene\'s skin-brightness consistency is in the session view and the r
     const c = x.show(dir).scenes[0].consistency;
     assert.equal(c.before.frames, 2);
     assert.equal(c.before.brightnessEV, 1);
-    assert.match(c.line, /^Skin brightness across 2 faces: 1\.00 EV apart/);
-    assert.match(fs.readFileSync(dir + '/report.txt', 'utf8'), /Skin brightness across 2 faces/);
+    assert.match(c.line, /^Skin brightness across 2 frames: 1\.00 EV apart/);
+    assert.match(fs.readFileSync(dir + '/report.txt', 'utf8'), /Skin brightness across 2 frames/);
   } finally { x.cleanup(); }
 });
 

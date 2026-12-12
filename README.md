@@ -5,7 +5,7 @@
 A wedding party steps from open shade into the reception hall. You want the portraits within each group to match, and you want the room to keep its warmth. Select the frames in Lightroom Classic and TonePilot groups them by light, proposes exposure and white balance, and lets you decide which changes to apply.
 
 > [!IMPORTANT]
-> **Developer preview · v0.6.2 · not for client work yet.** The engine includes automated safety and recovery tests against a simulated Lightroom, including killed processes and a dying bridge. The current test inventory and real-world checks are recorded in the evidence log. In real Lightroom, TonePilot has made 46 Develop writes (43 RAW, 3 HEIC), all verified by read-back, including 36 white-balance corrections on RAW, and has compared AI services and models read-only on real photos. **Restore on real photos, the test-catalog protocol and a photographic-quality benchmark have not been run yet.** Time savings are unmeasured. See the [changelog](CHANGELOG.md) and [what has actually been measured](docs/EVIDENCE.md).
+> **Developer preview · v0.6.3 · not for client work yet.** The engine includes automated safety and recovery tests against a simulated Lightroom, including killed processes and a dying bridge. The current test inventory and real-world checks are recorded in the evidence log. In real Lightroom, TonePilot has made 46 Develop writes (43 RAW, 3 HEIC), all verified by read-back, including 36 white-balance corrections on RAW, and has compared AI services and models read-only on real photos. **Restore on real photos, the test-catalog protocol and a photographic-quality benchmark have not been run yet.** Time savings are unmeasured. See the [changelog](CHANGELOG.md) and [what has actually been measured](docs/EVIDENCE.md).
 
 <table>
 <tr>
@@ -20,9 +20,10 @@ A wedding party steps from open shade into the reception hall. You want the port
 ## Review a scene
 
 1. **Find the frame.** Use the scene filmstrip and review-card thumbnails to identify the photo, then judge colour and detail in Lightroom. The small previews stay in the session folder and are excluded from reports.
-2. **Compare skin tones.** Frames in the same light share a white-balance target based on the median skin assessment. The target leaves a little warmth. Look for mixed light before approving the group.
-3. **Check the outliers.** The scene header and report show skin-brightness consistency. When the assessment agrees, the planner brings faces outside the scene’s ±0.25 EV band toward its edge. It rejects plans that make measured skin brightness less even.
-4. **Approve individual corrections.** Open a frame in Lightroom if the scene score and your eye disagree. The score measures consistency, and you still decide whether the photograph looks right.
+2. **Compare skin tones.** TonePilot samples both cheeks where possible. Frames with similar skin assessments can share a white balance. Mixed-light frames form a separate group so their corrections stay with them.
+3. **Check the outliers.** The header compares the skin-brightness range across frames with usable face measurements. TonePilot reduces or withholds corrections that would make the judged frames more uneven by over 0.05 EV. Highlight protection can limit the lift further.
+4. **Approve individual corrections.** Proposals marked for review start unchecked. Check them in Lightroom and select the ones you want.
+5. **Compare my Lightroom adjustments.** After applying a pass and finishing in Lightroom, use this button in the session to see how often you moved each slider up or down and by how much. This local check saves no preferences. It can’t tell who changed a slider or what a mask did.
 
 ## Engineering and verification
 
@@ -40,7 +41,7 @@ See the [measured results and limits](docs/EVIDENCE.md#new-judgment-rules-on-rea
 1. **Reads your Lightroom selection** (up to 20 photos in this version) and saves every photo's original settings before anything else.
 2. **Measures each Lightroom preview on your Mac** — faces and skin, highlight headroom, capture time, flash — and **groups photos into lighting scenes**.
 3. **Asks the AI service you chose for a judgment** of light, intent, skin cast and subject exposure, in a strict typed format. The model has no Lightroom access.
-4. **Builds a consistent plan per scene**: darker frames are matched to their neighbours by measured face brightness; frames in the same light share one white balance set from their skin verdicts; each scene shows how even skin brightness is before and after, and a plan never leaves it less even; deliberate low-key, silhouette and high-key frames are left alone; brightening stops before it clips highlight detail.
+4. **Plans exposure and white balance by scene.** It uses measured face brightness, respects deliberate low-key, silhouette and high-key frames, and checks highlight headroom. Each frame keeps its own skin correction when the scene would reverse it.
 5. **You review and approve** each photo — original, proposed and (later) verified values, the reason, and what TonePilot could not judge.
 6. **Applies only what you approved**, one photo at a time, re-checking each photo first and reading every value back afterwards.
 7. **Restores originals on request** — but never over an edit you made afterwards.
@@ -54,7 +55,7 @@ See the [measured results and limits](docs/EVIDENCE.md#new-judgment-rules-on-rea
 | Share of each computed correction applied | 60% | 80% | 100% |
 | Model confidence needed (uncalibrated, same at every strength) | 82%, or 70% when the on-device measurements independently confirm the correction | same | same |
 
-**Natural** targets consistent subjects with skin neutral to slightly warm. **Soft & airy** targets +0.2 EV brighter subjects with lifted shadows and blacks. **True to scene** ignores small corrections and preserves deliberate coloured light. Looks only use controls TonePilot can write: exposure, highlights, shadows, whites, blacks, and (RAW only) temperature and tint.
+**Natural** targets consistent subjects with skin neutral to slightly warm. **Soft & airy** targets +0.2 EV brighter subjects with lifted shadows and blacks. **True to scene** ignores small corrections and preserves deliberate coloured light. Looks only use controls TonePilot can write: exposure, highlights, shadows, whites, blacks, and temperature and tint where supported.
 
 ## Safety you can check
 
@@ -79,7 +80,7 @@ See the [measured results and limits](docs/EVIDENCE.md#new-judgment-rules-on-rea
 
 ## Your photos and privacy
 
-TonePilot sends Lightroom previews (at most 1,024 pixels) and the photo's current Develop values to the AI service **you** choose in Setup. A small thumbnail of each preview is kept in the session's private folder on your Mac so you can recognise frames in the review list; it is removed when you discard the session. Nothing else leaves your Mac: face, skin and highlight measurements run locally, and your own Codex plugins, apps and skills are kept out of TonePilot's calls. Make sure you have your clients' consent and accept your AI provider's terms before using client work.
+TonePilot sends Lightroom previews, current Develop values, selected measurements and scene context to the AI service you choose in Setup. The app requests previews up to 1,024 pixels and tries to resize oversized responses locally. It keeps a small identification thumbnail in the private session folder until you discard the session. Face detection and highlight measurements run on your Mac. Use client work only with consent and after checking the provider’s terms.
 
 ## Try the developer preview
 

@@ -80,7 +80,17 @@ function check(seed) {
       const v = d.changes[k], from = p.origin[k] ?? p.baseline[k];
       assert.ok(Number.isFinite(v) && v !== p.baseline[k], at + ' ' + k);
       if (WB.includes(k)) assert.ok(s.enabled.wb && p.capabilities.wb, at);
-      if (k === 'Exposure2012') assert.ok(s.enabled.exposure, at);
+      if (k === 'Exposure2012') {
+        assert.ok(s.enabled.exposure, at);
+        if (p.ai.subjectExposure === 'under') assert.ok(v > p.baseline[k], at);
+        if (p.ai.subjectExposure === 'over') assert.ok(v < p.baseline[k], at);
+      }
+      const verdict = p.ai.skinTone?.verdict;
+      if (WB.includes(k) && verdict?.startsWith('too-')) {
+        const sign = k.endsWith('Temperature') ? (verdict.includes('warm') ? -1 : verdict.includes('cool') ? 1 : 0)
+          : (verdict.includes('magenta') ? -1 : verdict.includes('green') ? 1 : 0);
+        assert.equal(Math.sign(v - p.baseline[k]), sign, at);
+      }
       if (TONE.includes(k)) assert.ok(s.enabled.tone && p.ai.confidence >= s.policy.minConfidence, at);
       if ((k === 'Temperature' || k === 'Tint') ) assert.equal(p.capabilities.wbMode, 'kelvin', at);
       if (k.startsWith('Incremental')) assert.equal(p.capabilities.wbMode, 'relative', at);

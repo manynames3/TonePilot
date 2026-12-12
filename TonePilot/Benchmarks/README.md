@@ -65,7 +65,11 @@ Read-only. Lightroom has one catalog open at a time, so it runs in two steps:
 2. **Test catalog** (File → New Catalog) with fresh, unedited copies of the same files: select them, run TonePilot's analysis (any AI service), then
    `node TonePilot/Benchmarks/vs-photographer.mjs compare ~/tonepilot-reference.json <session-dir>`.
 
-Per setting it reports how far the unedited photo was from your value, how far TonePilot's plan is, how many photos it moved closer or further, wrong-direction moves, and changes where you made none. Your edit may also use profiles, curves or masks, so this measures direction and distance, not taste. The reference file holds filenames: keep it private and delete it afterwards.
+The comparison counts each filename and capture-time pair once, using the first supplied session. It skips ambiguous references and incomplete identities. Along with absolute error it reports omitted changes, corrections that fell short and the signed median adjustment still needed where you changed the slider. Positive means brighter, warmer or more magenta. RAW warmth uses mired. Use separate reports to compare different builds. Profiles, masks and curves may differ. Keep the reference file private and delete it afterwards.
+
+The session button **Compare my Lightroom adjustments** measures subsequent slider changes against verified settings, with the original catalog open. It reports the median on each changed slider in Lightroom units. It does not require a reference file or write anything.
+
+For offline diagnostics, `node TonePilot/Benchmarks/replay.mjs --strength Balanced` reports overlapping frame counts, review volume, and agreement with recorded RAW skin directions separately from scene spread. These checks cannot establish photographic quality.
 
 ## Automated quality proxy — `auto-judge.mjs`
 
