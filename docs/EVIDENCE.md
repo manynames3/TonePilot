@@ -8,6 +8,10 @@ Every claim TonePilot makes should trace to a row here. Three kinds of evidence 
 
 Machine: Apple M4 Mac mini, 16 GB, macOS 27, Lightroom Classic 14.5.1, Lightroom MCP plug-in and bridge 0.24.1, Codex CLI 0.160.0, Node 22.23.1.
 
+## 0.6.5 scene review (December 14, 2026, simulated)
+
+Inspected native views of six synthetic sessions including a completed pass, a pass with 10 verified edits and 2 exceptions, plans, an interrupted write and partial restoration. A test build at 1040 × 720 handled next/previous photo and toggled the highlighted proposal off and back on (2 → 1 → 2 selected). Swift checks cover per-photo white balance counts, exposure, rounding, failed restores, review flags and planned versus measured ranges. All 242 engine tests and 29 packaged analyzer checks passed. No real edits, recovery tests, performance claims or photographic-quality judgments were made for this update.
+
 ## 0.6.4 review cards (December 14, 2026, simulated)
 
 Inspected native app snapshots of synthetic planned and applied sessions, including repeated tint corrections at 79% confidence. Also inspected a test copy with Details open. Swift checks cover direction, read-back rounding, withheld settings, skipped photos and failure states. The 242 engine tests passed. The extracted Apple silicon ZIP passed signature verification and all 29 analyzer checks. The signature is ad hoc. No new real Lightroom writes, restores, cross-Mac installation tests or quality measurements are claimed.

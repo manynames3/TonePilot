@@ -61,7 +61,7 @@ func sessionTone(_ status: String) -> Tone {
 
 func photoTone(_ state: String) -> Tone {
     switch state {
-    case "proposed": return .accent
+    case "proposed": return .neutral
     case "applied": return .verified
     case "flagged", "stale", "apply-mismatch": return .attention
     case "writing", "restoring", "apply-failed", "restore-mismatch": return .danger
@@ -137,7 +137,11 @@ struct StatusPill: View {
     let tone: Tone
     var body: some View {
         HStack(spacing: 7) {
-            Circle().fill(tone.color).frame(width: 8, height: 8)
+            if tone == .verified {
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(tone.color)
+            } else {
+                Circle().fill(tone.color).frame(width: 8, height: 8)
+            }
             Text(label).font(Theme.secondaryStrong)
         }
         .foregroundStyle(Theme.ink)
@@ -309,8 +313,6 @@ enum Format {
 extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
-
-extension Notification.Name { static let scrollToPhoto = Notification.Name("TonePilot.scrollToPhoto") }
 
 // The small Lightroom preview kept with a session, for recognising a frame. Identification
 // only: Lightroom stays the place to look at photos.
