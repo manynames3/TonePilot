@@ -80,6 +80,35 @@ struct PhotoView: Decodable, Identifiable, Hashable {
     let thumb: String?
 
     var isApplicable: Bool { state == "proposed" || state == "apply-failed" }
+    var showReasonInline: Bool { state != "skipped" && changes.isEmpty && !reason.isEmpty }
+    // Describe the final sliders, never an AI request that was withheld.
+    var editSummary: String? {
+        guard state == "proposed" || state == "applied" else { return nil }
+        func move(_ keys: String...) -> Double {
+            guard let row = changes.first(where: { keys.contains($0.key) }),
+                  let start = row.original,
+                  let end = state == "applied" ? (row.applied ?? row.proposed) : row.proposed else { return 0 }
+            return end - start
+        }
+        let exposure = move("Exposure2012")
+        let temperature = move("Temperature", "IncrementalTemperature")
+        let tint = move("Tint", "IncrementalTint")
+        let verdict = ai?.skinTone?.verdict ?? ""
+        let skinTemp = temperature < 0 && verdict.contains("warm") || temperature > 0 && verdict.contains("cool")
+        let skinTint = tint < 0 && verdict.contains("magenta") || tint > 0 && verdict.contains("green")
+        var parts: [String] = []
+        if exposure != 0 { parts.append(exposure > 0 ? "Brighter exposure" : "Darker exposure") }
+        let cast = tint < 0 ? "magenta" : "green"
+        if skinTemp && skinTint {
+            parts.append(temperature < 0 ? "Less warmth and \(cast) in skin" : "Warmer skin with less \(cast)")
+        } else {
+            if temperature != 0 {
+                parts.append((temperature < 0 ? "Cooler " : "Warmer ") + (skinTemp ? "skin" : "white balance"))
+            }
+            if tint != 0 { parts.append("Less " + cast + (skinTint ? " in skin" : "")) }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
     var needsReview: Bool { ["flagged", "stale", "apply-mismatch", "restore-mismatch", "writing", "restoring", "apply-failed"].contains(state) || restoreConflict != nil || reviewRecommended == true }
 }
 
@@ -89,6 +118,8 @@ struct ChangeRow: Decodable, Identifiable, Hashable {
     var id: String { key }
 }
 struct AIJudgment: Decodable, Hashable {
+    struct SkinTone: Decodable, Hashable { let verdict: String? }
+    let skinTone: SkinTone?
     let scene: String?; let illuminant: String?; let mixedLighting: Bool?; let backlit: Bool?
     let intent: String?; let skinCast: String?; let subjectExposure: String?
 }

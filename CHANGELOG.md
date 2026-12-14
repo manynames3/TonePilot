@@ -2,6 +2,11 @@
 
 Every claim here is backed by [docs/EVIDENCE.md](docs/EVIDENCE.md), which keeps real, simulated and unmeasured results apart.
 
+## 0.6.4 — private developer preview (December 14, 2026)
+
+- Review cards show slider changes, a short summary and one verification status. Open **Details** for measurements, model confidence and the full reasoning. Conflicts, mismatches and review warnings stay visible.
+- The README links to the latest private Mac download. Adjustments, approval rules and Lightroom write limits are unchanged.
+
 ## 0.6.3 — developer preview (December 12, 2026)
 
 - **Portrait measurements.** The analyzer samples both cheeks when possible and balances equally prominent faces in exposure stops. It falls back to a wider patch when needed.
