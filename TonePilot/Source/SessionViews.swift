@@ -310,19 +310,24 @@ struct PhotoCard: View {
                     .disabled(model.busy || session.running != nil)
                 }
                 if !photo.changes.isEmpty { ChangeTable(changes: photo.changes, state: photo.state) }
-                // Lead with what TonePilot decided and why; the AI's view is supporting evidence.
-                if !photo.changes.isEmpty, let lead = photo.rationale.first(where: { $0 != skinLine }) {
-                    Text(lead).font(Theme.secondaryStrong).foregroundStyle(Theme.ink).fixedSize(horizontal: false, vertical: true)
-                }
-                // On an unchanged photo the AI's note is the reason. On an edited one TonePilot's own
-                // reason leads (scene and measurements can outvote the note), so the note is evidence in details.
-                if !photo.reason.isEmpty, photo.changes.isEmpty || disclosure.open {
-                    Text((photo.changes.isEmpty ? "" : "The AI's note on this photo alone: ") + photo.reason).font(Theme.secondary).foregroundStyle(Theme.muted)
-                        .lineLimit(disclosure.open ? nil : 2).fixedSize(horizontal: false, vertical: true)
-                }
-                if let skinLine {
-                    Label(skinLine, systemImage: "face.smiling").font(Theme.secondaryStrong).foregroundStyle(Theme.ink)
-                        .fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    if let summary = photo.editSummary {
+                        Text(summary).font(Theme.secondaryStrong).foregroundStyle(Theme.ink)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if photo.showReasonInline {
+                        Text(thresholdFlag ? "Check exposure and colour in Lightroom. Evidence was inconclusive." : photo.reason)
+                            .font(Theme.secondary).foregroundStyle(Theme.muted)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 0)
+                    Button { withAnimation(.easeOut(duration: 0.15)) { disclosure.open.toggle() } } label: {
+                        HStack(spacing: 5) {
+                            Text(disclosure.open ? "Hide details" : "Details")
+                            Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(disclosure.open ? 180 : 0))
+                        }
+                    }
+                    .buttonStyle(QuietButtonStyle()).fixedSize()
+                    .accessibilityLabel((disclosure.open ? "Hide details for " : "Show details for ") + photo.filename)
                 }
                 if let conflict = photo.restoreConflict {
                     Label(conflict.reason, systemImage: "hand.raised.fill").font(Theme.secondaryStrong).foregroundStyle(Theme.attention)
@@ -334,16 +339,10 @@ struct PhotoCard: View {
                 if let w = photo.write, let outcome = w.outcome, outcome != "verified" {
                     Label(writeSummary(w), systemImage: "exclamationmark.triangle").font(Theme.secondaryStrong).foregroundStyle(Theme.attention)
                 }
-                if let first = photo.warnings.first(where: { !hidden.contains($0) }), !disclosure.open {
-                    Label(first, systemImage: "exclamationmark.circle").font(Theme.secondary).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
+                ForEach(visibleWarnings, id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.circle").font(Theme.secondaryStrong)
+                        .foregroundStyle(Theme.attention).fixedSize(horizontal: false, vertical: true)
                 }
-                Button { withAnimation(.easeOut(duration: 0.15)) { disclosure.open.toggle() } } label: {
-                    HStack(spacing: 5) {
-                        Text(disclosure.open ? "Hide details" : "Why, evidence and checks")
-                        Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(disclosure.open ? 180 : 0))
-                    }
-                }
-                .buttonStyle(QuietButtonStyle())
                 if disclosure.open { details.padding(.top, 2) }
             }
         }
@@ -354,9 +353,12 @@ struct PhotoCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    // The mandatory skin-tone verdict, shown on every card so "no change" is never silent.
-    private var skinLine: String? {
-        photo.rationale.first { $0.hasPrefix("Skin tone") || $0.hasPrefix("No skin") || $0.hasPrefix("Mixed light on skin") }
+    private var thresholdFlag: Bool {
+        photo.state == "flagged" && photo.reason.hasPrefix("Below the evidence threshold")
+    }
+
+    private var visibleWarnings: [String] {
+        photo.warnings.filter { !hidden.contains($0) && (photo.needsReview || !$0.hasPrefix("Mixed light in the frame:")) }
     }
 
     private func writeSummary(_ w: Outcome) -> String {
@@ -369,18 +371,23 @@ struct PhotoCard: View {
 
     @ViewBuilder private var details: some View {
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(photo.rationale.filter { $0 != skinLine && ($0 != photo.rationale.first(where: { $0 != skinLine }) || photo.changes.isEmpty) }, id: \.self) {
-                Label($0, systemImage: "arrow.right.circle").font(Theme.secondary).foregroundStyle(Theme.ink)
+            if !photo.reason.isEmpty && (!photo.showReasonInline || thresholdFlag) {
+                let source = photo.ai != nil && !thresholdFlag && !isApprovedReference ? "AI assessment · " : ""
+                Text(source + photo.reason).font(Theme.secondary).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach(photo.warnings.filter { !hidden.contains($0) }, id: \.self) {
-                Label($0, systemImage: "exclamationmark.circle").font(Theme.secondary).foregroundStyle(Theme.attention)
+            ForEach(photo.rationale, id: \.self) {
+                Label($0, systemImage: "arrow.right.circle").font(Theme.secondary).foregroundStyle(Theme.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(photo.warnings.filter { !hidden.contains($0) && !visibleWarnings.contains($0) }, id: \.self) {
+                Label($0, systemImage: "info.circle").font(Theme.secondary).foregroundStyle(Theme.muted)
             }
             if let ai = photo.ai {
                 HStack(spacing: 6) {
                     ForEach([
                         ai.illuminant.map { "Light: " + Format.words($0) },
                         ai.subjectExposure.map { "Subject: " + Format.words($0) },
-                        ai.skinCast.map { "Skin: " + Format.words($0) },
+                        (ai.skinTone?.verdict ?? ai.skinCast).map { "Skin: " + Format.words($0) },
                         ai.intent.flatMap { $0 == "none" ? nil : "Intent: " + Format.words($0) },
                         (ai.mixedLighting ?? false) ? "Mixed lighting" : nil,
                         (ai.backlit ?? false) ? "Backlit" : nil
@@ -388,8 +395,8 @@ struct PhotoCard: View {
                 }
             }
             if let m = photo.measurement { Text(measurementLine(m)).font(Theme.secondary).foregroundStyle(Theme.muted) }
-            if let c = photo.confidence {
-                Text("Model confidence \(Format.percent(c)) — self-reported by the AI and not calibrated; treat it as a hint.")
+            if let c = photo.confidence, !thresholdFlag, !photo.rationale.contains(where: { $0.hasPrefix("Model confidence ") }) {
+                Text("Model confidence \(Format.percent(c)) · self-reported, uncalibrated")
                     .font(Theme.secondary).foregroundStyle(Theme.muted)
             }
             if let p = photo.prior {
@@ -440,10 +447,9 @@ private struct ChangeTable: View {
     @ViewBuilder private func status(_ c: ChangeRow) -> some View {
         if let r = c.restored, state == "restored" {
             Label("restored to " + Format.setting(c.key, r), systemImage: "arrow.uturn.backward").font(Theme.secondaryStrong).foregroundStyle(Theme.muted)
-        } else if let a = c.applied, state == "applied" || state == "apply-mismatch" {
-            let matches = c.proposed.map { abs($0 - a) < 0.011 || (c.key == "Temperature" && abs($0 - a) < 2) } ?? false
-            Label(matches ? "verified" : "read back " + Format.setting(c.key, a), systemImage: matches ? "checkmark" : "exclamationmark.triangle")
-                .font(Theme.secondaryStrong).foregroundStyle(matches ? Theme.verified : Theme.attention)
+        } else if let a = c.applied, state == "apply-mismatch" || (state == "applied" && c.proposed != a) {
+            Label("Read back " + Format.setting(c.key, a), systemImage: "arrow.turn.down.left")
+                .font(Theme.secondaryStrong).foregroundStyle(state == "applied" ? Theme.muted : Theme.attention)
         } else { Text("") }
     }
 }

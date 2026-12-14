@@ -1,4 +1,10 @@
-# Screenshots — TonePilot 0.5
+# TonePilot screenshots
+
+## 0.6.4
+
+**portrait-review.png** shows the native app with synthetic studio and wedding sessions on December 14, 2026. Studio values come from a simulated bridge and AI. No client files or live catalog data appear here.
+
+## 0.5
 
 Rendered by the real app (its developer snapshot mode) on October 22, 2026.
 

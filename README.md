@@ -1,63 +1,55 @@
-# TonePilot
+<h1 align="center">TonePilot</h1>
+<p align="center"><strong>Keep skin tones consistent as the light changes.</strong></p>
+<p align="center">Start with your preset in Lightroom Classic. TonePilot groups portraits by light and suggests exposure and white balance for each frame. You choose what to apply.</p>
 
-### A careful, scene-aware first pass for Lightroom Classic.
+<p align="center">
+  <a href="https://github.com/manynames3/TonePilot-Releases/releases/latest/download/TonePilot-macOS.zip"><img src="docs/download-mac.svg" width="282" alt="Download the latest TonePilot for Mac"></a><br>
+  <sub>Apple silicon · macOS 14+ · Private developer preview · Sign in with an invited GitHub account</sub><br>
+  <sub>Use a backed-up test catalog only. This build is not notarized and macOS may block it.</sub>
+</p>
 
-A wedding party steps from open shade into the reception hall. You want the portraits within each group to match, and you want the room to keep its warmth. Select the frames in Lightroom Classic and TonePilot groups them by light, proposes exposure and white balance, and lets you decide which changes to apply.
+![TonePilot showing verified temperature and tint changes with a one-line explanation and expandable details](docs/screenshots/portrait-review.png)
 
-> [!IMPORTANT]
-> **Developer preview · v0.6.3 · not for client work yet.** The engine includes automated safety and recovery tests against a simulated Lightroom, including killed processes and a dying bridge. The current test inventory and real-world checks are recorded in the evidence log. In real Lightroom, TonePilot has made 46 Develop writes (43 RAW, 3 HEIC), all verified by read-back, including 36 white-balance corrections on RAW, and has compared AI services and models read-only on real photos. **Restore on real photos, the test-catalog protocol and a photographic-quality benchmark have not been run yet.** Time savings are unmeasured. See the [changelog](CHANGELOG.md) and [what has actually been measured](docs/EVIDENCE.md).
+<sub>Simulated studio session. The check confirms Lightroom settings. You judge the photograph.</sub>
 
-<table>
-<tr>
-<td width="50%" valign="top"><img src="docs/screenshots/review-plan.png" alt="TonePilot review screen: a plan grouped by lighting scene, each photo with original and proposed values, a reason, and an approval checkbox." width="440"></td>
-<td width="50%" valign="top"><img src="docs/screenshots/recovery-interrupted.png" alt="TonePilot recovery screen after an interruption: a red callout explains a write was in flight, and the primary action is Check Lightroom now." width="440"></td>
-</tr>
-<tr><td align="center"><sub><b>Review</b> · every value, reason and approval in one place</sub></td><td align="center"><sub><b>Recovery</b> · an interrupted write is never guessed</sub></td></tr>
-</table>
+## One shoot, different light
 
-<sub>Screens use synthetic demo data from the test harness, not real photographs.</sub>
+A couple steps from open shade into a warm reception hall. Syncing the same white balance across both scenes can shift skin tones. TonePilot lets you work through each lighting change while keeping your profile, masks and preset in place.
 
-## Review a scene
+1. **Select up to 20 photos.** Start a first pass in TonePilot. Analysis leaves Lightroom untouched.
+2. **Pick the frame you like.** Keep it as a scene reference. TonePilot checks faces, white surfaces and highlight headroom, and can keep an individual skin correction when the scene average would reverse it.
+3. **Scan the changes.** See the original and proposed sliders side by side. Open **Details** for measurements and model confidence. Filter to photos needing review. Flagged proposals start unchecked.
+4. **Apply your picks.** TonePilot checks for intervening edits and reads settings back from Lightroom. After finishing by hand, **Compare my Lightroom adjustments** shows which sliders you moved and by how much.
 
-1. **Find the frame.** Use the scene filmstrip and review-card thumbnails to identify the photo, then judge colour and detail in Lightroom. The small previews stay in the session folder and are excluded from reports.
-2. **Compare skin tones.** TonePilot samples both cheeks where possible. Frames with similar skin assessments can share a white balance. Mixed-light frames form a separate group so their corrections stay with them.
-3. **Check the outliers.** The header compares the skin-brightness range across frames with usable face measurements. TonePilot reduces or withholds corrections that would make the judged frames more uneven by over 0.05 EV. Highlight protection can limit the lift further.
-4. **Approve individual corrections.** Proposals marked for review start unchecked. Check them in Lightroom and select the ones you want.
-5. **Compare my Lightroom adjustments.** After applying a pass and finishing in Lightroom, use this button in the session to see how often you moved each slider up or down and by how much. This local check saves no preferences. It can’t tell who changed a slider or what a mask did.
+## Try the private preview
 
-## Engineering and verification
+[Download the latest Mac ZIP](https://github.com/manynames3/TonePilot-Releases/releases/latest/download/TonePilot-macOS.zip) · [Release notes and checksum](https://github.com/manynames3/TonePilot-Releases/releases/latest) · [Changelog](CHANGELOG.md)
 
-- **Consistent repeat passes and scene references.** Identical single-photo inputs reuse prior assessments; explicit reassessment remains available. Keep an approved frame as the scene target and review exceptions in Lightroom. Fresh model benchmarks remain separate from reuse.
-- **Subject highlight protection and WB result alarms.** Detected people, including clothing, can supply a separate highlight check; unreliable measurements retain whole-frame protection. A fresh after-edit preview can flag a larger measured white cast. These changes are tested synthetically; real photographic quality remains unmeasured.
+If GitHub shows 404, sign in with an account that has access to the private downloads repository. Unzip TonePilot and move the app to Applications. This preview uses an ad hoc signature. Use copies of test photos in a disposable, backed-up catalog. Keep client work out of the preview.
 
-- **Recovery after interruption.** The engine records write intent before it calls Lightroom and checks the returned values afterward. The [evidence log](docs/EVIDENCE.md) separates simulated failures from checks on real photographs.
-- **A consistent AI interface.** Provider selection, pinned model settings and recorded assessments support repeatable comparisons. Credentials stay separate from the Lightroom bridge.
-- **Quality checks with controls.** Read-only comparisons can use the photographer's finished edits. An automated judge uses approximate renders, identical-image controls and deliberately wrong edits; its current noise does not establish editing quality or superiority.
+- **Connect Lightroom Classic.** Install [Lightroom MCP](https://github.com/Automaat/lightroom-mcp) 0.24.1. In **File → Plug-in Manager → Lightroom MCP**, enable **Auto-start server on Lightroom launch** and click **Start Server**. Look for `Running: true`. Use RAW files for white balance. The stock bridge cannot write relative white balance on JPEG, HEIC or TIFF.
+- **Choose an AI service in Setup.** The default uses your signed-in Codex CLI. You can also use OpenAI Decisions, Amazon Bedrock or Anthropic. Plan limits or usage fees may apply.
+- **Know what leaves your Mac.** Face detection and highlight measurements run locally. Your provider receives Lightroom previews, current Develop values, selected measurements and scene context. TonePilot requests previews up to 1,024 pixels and tries to resize oversized responses locally. Small identification thumbnails stay in the local session until you discard it.
 
-See the [measured results and limits](docs/EVIDENCE.md#new-judgment-rules-on-real-photos-october-24-2026-read-only). Recovery captures use synthetic sessions; restoration on real photos remains unverified.
+## How much has been tested?
 
-## What it does
+In earlier live tests, **46 of 46 writes** matched the settings read back from Lightroom, including 36 RAW white balance corrections. The real-catalog restore and interruption tests are still pending. Photographic quality and time savings have yet to be measured in a blind comparison.
 
-1. **Reads your Lightroom selection** (up to 20 photos in this version) and saves every photo's original settings before anything else.
-2. **Measures each Lightroom preview on your Mac** — faces and skin, highlight headroom, capture time, flash — and **groups photos into lighting scenes**.
-3. **Asks the AI service you chose for a judgment** of light, intent, skin cast and subject exposure, in a strict typed format. The model has no Lightroom access.
-4. **Plans exposure and white balance by scene.** It uses measured face brightness, respects deliberate low-key, silhouette and high-key frames, and checks highlight headroom. Each frame keeps its own skin correction when the scene would reverse it.
-5. **You review and approve** each photo — original, proposed and (later) verified values, the reason, and what TonePilot could not judge.
-6. **Applies only what you approved**, one photo at a time, re-checking each photo first and reading every value back afterwards.
-7. **Restores originals on request** — but never over an edit you made afterwards.
+[See the evidence](docs/EVIDENCE.md) · [Release criteria](docs/VALIDATION.md)
 
-### Editing direction is enforced, not suggested
+<details>
+<summary><strong>Editing limits and recovery</strong></summary>
 
 | | Subtle | Balanced | Stronger |
 |---|---|---|---|
 | Max exposure change (cumulative across runs) | ±0.35 EV | ±0.6 EV | ±1.0 EV |
-| Max white-balance change | ±12 mired (≈ ±350 K daylight) | ±20 mired | ±30 mired |
+| Max temperature change | ±12 mired (≈ ±350 K daylight) | ±20 mired | ±30 mired |
 | Share of each computed correction applied | 60% | 80% | 100% |
 | Model confidence needed (uncalibrated, same at every strength) | 82%, or 70% when the on-device measurements independently confirm the correction | same | same |
 
-**Natural** targets consistent subjects with skin neutral to slightly warm. **Soft & airy** targets +0.2 EV brighter subjects with lifted shadows and blacks. **True to scene** ignores small corrections and preserves deliberate coloured light. Looks only use controls TonePilot can write: exposure, highlights, shadows, whites, blacks, and temperature and tint where supported.
+**Natural** targets consistent subjects with skin neutral to slightly warm. **Soft & airy** targets +0.2 EV brighter subjects with lifted shadows and blacks. **True to scene** ignores small corrections and preserves deliberate coloured light. Tone sliders are optional and off by default.
 
-## Safety you can check
+### Recovery and safeguards
 
 - Analysis never writes. Applying and restoring need explicit confirmation.
 - A crash-safe journal records every intended write *before* it happens. After a crash, force-quit or Lightroom closing, TonePilot reopens the affected session and settles it from Lightroom's actual values — it never assumes.
@@ -67,7 +59,10 @@ See the [measured results and limits](docs/EVIDENCE.md#new-judgment-rules-on-rea
 - On JPEG, HEIC and TIFF files white balance needs a bridge that can write Lightroom's relative white balance; without one TonePilot says so instead of guessing.
 - API keys live only in the macOS Keychain and never reach the Lightroom bridge or any other helper process.
 
-## Choose your AI service
+</details>
+
+<details>
+<summary><strong>AI services and benchmarks</strong></summary>
 
 | In Setup | What it is | Cost | Measured so far |
 |---|---|---|---|
@@ -78,13 +73,12 @@ See the [measured results and limits](docs/EVIDENCE.md#new-judgment-rules-on-rea
 
 [`Benchmarks/compare-providers.mjs`](TonePilot/Benchmarks/README.md) runs any of them side by side on your own selection, read-only, and reports agreement, repeatability, tokens, time and cost. A [TonePilot Cloud backend](TonePilot/Cloud/README.md) (AWS, not deployed) lets licensed users run Claude on the owner's Bedrock account without holding any AWS credentials.
 
-## Your photos and privacy
+</details>
 
-TonePilot sends Lightroom previews, current Develop values, selected measurements and scene context to the AI service you choose in Setup. The app requests previews up to 1,024 pixels and tries to resize oversized responses locally. It keeps a small identification thumbnail in the private session folder until you discard the session. Face detection and highlight measurements run on your Mac. Use client work only with consent and after checking the provider’s terms.
+<details>
+<summary><strong>Build from source and explore the project</strong></summary>
 
-## Try the developer preview
-
-Test photos in a **backed-up, disposable catalog** only. Requirements: macOS 14+, Apple Silicon, Lightroom Classic, the [Lightroom MCP plug-in](https://github.com/Automaat/lightroom-mcp) 0.24.1, and one AI service from the table above. Building needs the Xcode Command Line Tools and Node.js 18+; the app itself ships its own Node.js runtime. TonePilot's own Lightroom plug-in, which will replace the third-party one, is included but not yet verified inside Lightroom.
+Building requires Xcode Command Line Tools and Node.js 18+. The Mac app bundles a Node.js runtime. TonePilot’s own experimental plug-in remains unverified inside Lightroom.
 
 ```bash
 git clone https://github.com/manynames3/TonePilot.git
@@ -93,39 +87,14 @@ cd TonePilot
 open ~/Applications/TonePilot.app
 ```
 
-**Connect Lightroom (once).** Installing the Lightroom MCP plug-in is not enough: its server has to be started, and "Installed and running" in the plug-in list only means the plug-in loaded.
-
-1. In Lightroom Classic: **File → Plug-in Manager…** and select **Lightroom MCP**.
-2. Scroll down in the right-hand panel, tick **Auto-start server on Lightroom launch**, and click **Start Server**.
-3. The status at the top should read `Running: true`. TonePilot's sidebar then shows Lightroom as connected.
-
-With auto-start ticked you never do this again. If TonePilot says "Lightroom not connected" while Lightroom is open, this is the first thing to check.
-
-TonePilot's **Setup** screen checks all of the above and tells you how to fix anything missing. The build is ad-hoc signed and not notarized.
-
-## Status
-
-| Area | State |
-|---|---|
-| Durable sessions, recovery, verified writes, safe restore | Implemented; tested against a simulated Lightroom with fault injection |
-| Real Lightroom read path, measurements, scene grouping, planning | Verified read-only on HEIC and RAW photos |
-| Real Develop writes | 46 in the owner's catalog, 46/46 verified by read-back; restore not yet exercised; test-catalog protocol ([gate G1](docs/VALIDATION.md)) not run |
-| White balance | Skin-tone verdict + measured colour-cast correction; verified writes on RAW, which also switch Lightroom to Custom; HEIC/JPEG need a bridge that writes relative white balance |
-| AI services | Four behind one interface; Codex models compared on 10 real photos (GPT-6.1-Sol most consistent); Decisions API and Claude 5.5 not yet run for real |
-| TonePilot's own Lightroom plug-in | Built and tested against a mock; **not yet verified inside Lightroom** |
-| Multi-scene galleries | **Not yet run** |
-| Photographic quality, time saved | **Unmeasured** — blind benchmark harness ready ([gate G3](docs/VALIDATION.md)) |
-| Galleries over 20 photos | Not supported until scale gates pass |
-| Model consistency | GPT-6.1-Sol: same decision twice on 10/10 real photos; GPT-6-Luna 70–90% ([evidence](docs/EVIDENCE.md)) |
-| Signed and notarized installer | Scripts ready; not done |
-
-## Documentation
-
 - [Audit of v0.4 and what changed](docs/AUDIT.md)
 - [Evidence — real vs simulated vs unmeasured](docs/EVIDENCE.md)
 - [Validation gates and protocols](docs/VALIDATION.md)
 - [Competitive position and strategy](docs/COMPETITIVE.md)
 - [Engine architecture and safety invariants](TonePilot/Engine/README.md)
 - [Source, build and tests](TonePilot/README.md)
+- [Private preview releases](docs/RELEASING.md)
 
-Not affiliated with or endorsed by Adobe, OpenAI, Anthropic, Amazon or the Lightroom MCP project. Adobe Lightroom Classic is a trademark of Adobe. **License:** none assigned yet; public visibility does not grant permission to redistribute this code.
+</details>
+
+TonePilot is independent of Adobe, OpenAI, Anthropic, Amazon and the Lightroom MCP project. Adobe Lightroom Classic is a trademark of Adobe. No license has been assigned. Public visibility does not grant redistribution rights.

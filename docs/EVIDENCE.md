@@ -8,6 +8,10 @@ Every claim TonePilot makes should trace to a row here. Three kinds of evidence 
 
 Machine: Apple M4 Mac mini, 16 GB, macOS 27, Lightroom Classic 14.5.1, Lightroom MCP plug-in and bridge 0.24.1, Codex CLI 0.160.0, Node 22.23.1.
 
+## 0.6.4 review cards (December 14, 2026, simulated)
+
+Inspected native app snapshots of synthetic planned and applied sessions, including repeated tint corrections at 79% confidence. Also inspected a test copy with Details open. Swift checks cover direction, read-back rounding, withheld settings, skipped photos and failure states. The 242 engine tests passed. The extracted Apple silicon ZIP passed signature verification and all 29 analyzer checks. The signature is ad hoc. No new real Lightroom writes, restores, cross-Mac installation tests or quality measurements are claimed.
+
 ## Real Lightroom, read-only (October 21, 2026)
 
 The user's existing selection of five iPhone HEIC photos from one outdoor family shoot (the same photos analysed by v0.4 on the same day). No Develop setting was written; sessions were stored in a scratch folder, not the user's Application Support.

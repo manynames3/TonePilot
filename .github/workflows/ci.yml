@@ -48,6 +48,10 @@ jobs:
       # self-test, bundles the engine and the checksum-verified Node.js runtime
       # (from nodejs.org) and verifies the ad-hoc signature. The bridge download is
       # skipped and nothing is installed into ~/Applications.
+      - name: Check compact photo summaries
+        run: |
+          swiftc -swift-version 5 TonePilot/Source/Models.swift TonePilot/tests/card-summary.swift -o "$RUNNER_TEMP/card-test"
+          "$RUNNER_TEMP/card-test"
       - name: Build TonePilot.app
         env:
           TONEPILOT_APP_PATH: ${{ runner.temp }}/TonePilot.app
