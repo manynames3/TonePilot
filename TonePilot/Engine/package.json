@@ -6,5 +6,8 @@
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "0.34.4",
     "@anthropic-ai/sdk": "0.132.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

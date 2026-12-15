@@ -68,3 +68,5 @@ jobs:
           "$RUNNER_TEMP/TonePilot.app/Contents/Helpers/node" --input-type=module -e "await import('$RUNNER_TEMP/TonePilot.app/Contents/Resources/TonePilotEngine/claude.mjs')"
       - name: Bundled Lightroom plug-in present
         run: test -f "$RUNNER_TEMP/TonePilot.app/Contents/Resources/TonePilot.lrplugin/Info.lua"
+      - name: Test packaged providers with simulated services
+        run: zsh TonePilot/tests/packaged-providers.sh "$RUNNER_TEMP/TonePilot.app"

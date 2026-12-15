@@ -2,6 +2,11 @@
 
 Every claim here is backed by [docs/EVIDENCE.md](docs/EVIDENCE.md), which keeps real, simulated and unmeasured results apart.
 
+## 0.6.6 — private developer preview (December 14, 2026)
+
+- Setup recognizes Lightroom MCP in custom folders through a photo-free handshake. It distinguishes a stopped server, an unconfirmed installation and an invalid connection. The Mac app waits for **Read selection** before loading photos. A separate compatibility notice explains the 0.27.0 Develop settings limitation.
+- TonePilot shows progress while loading sessions and checking connections. Bundling the AI provider libraries cuts the number of files macOS has to unpack. macOS may still ask you to confirm the first launch.
+
 ## 0.6.5 — private developer preview (December 14, 2026)
 
 - **Signed Mac download.** The replacement 0.6.5 ZIP includes a Developer ID signature and Apple’s notarization ticket. Download it again if you have the earlier 0.6.5 preview. The version and build number are unchanged.

@@ -4,7 +4,18 @@ import Foundation
 // every session's status and available actions come from the engine's journal fold,
 // so a relaunch, crash or second window always sees the same truth.
 
-struct DoctorReport: Decodable { let ready: Bool; let checks: [Check] }
+struct DoctorReport: Decodable {
+    let ready: Bool
+    let checks: [Check]
+    var connection: Check? { checks.first { $0.id == "live-bridge" } }
+    var compatibilityNotice: Check? { checks.first { $0.id == "plugin-version" && !$0.ok } }
+
+    // A completed setup can still carry a compatibility notice. Only fold passes.
+    func visibleChecks(showPassed: Bool) -> [Check] {
+        let issues = checks.filter { !$0.ok }
+        return ready && !showPassed ? issues : issues + checks.filter(\.ok)
+    }
+}
 struct Check: Decodable, Identifiable, Hashable {
     let id: String; let ok: Bool; let severity: String; let title: String
     let detail: String?; let fix: String?

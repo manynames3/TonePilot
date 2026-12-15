@@ -58,7 +58,9 @@ export class LightroomMCP {
   async readWritableKeys() {
     try {
       const list = await this.request('tools/list', {});
-      const tool = (list?.tools || []).find(t => t.name === 'set_develop_settings');
+      const tools = list?.tools || [];
+      this.tools = new Set(tools.map(t => t.name));
+      const tool = tools.find(t => t.name === 'set_develop_settings');
       const keys = Object.keys(tool?.inputSchema?.properties?.settings?.properties || {});
       return keys.length ? new Set(keys) : null;
     } catch { return null; }
@@ -128,12 +130,14 @@ export class LightroomMCP {
 
 // TonePilot's plug-in when its bridge file exists and it answers hello; otherwise the
 // MCP bridge, exactly as before.
-export async function connectLightroom() {
+export async function connectLightroom(options) {
   if (fs.existsSync(bridgeFile())) {
-    const own = new TonePilotBridge();
+    const own = new TonePilotBridge(options);
     try { return await own.connect(); } catch { await own.close(); }
   }
-  return new LightroomMCP().connect();
+  const mcp = new LightroomMCP(options);
+  try { return await mcp.connect(); }
+  catch (error) { await mcp.close(); throw error; }
 }
 
 export function normalizeSelection(selection) {

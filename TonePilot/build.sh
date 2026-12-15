@@ -15,8 +15,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-VERSION="0.6.5"
-BUILD_NUMBER="${TONEPILOT_BUILD_NUMBER:-9}"
+VERSION="0.6.6"
+BUILD_NUMBER="${TONEPILOT_BUILD_NUMBER:-10}"
 APP="${TONEPILOT_APP_PATH:-$HOME/Applications/TonePilot.app}"
 SIGN_ID="${TONEPILOT_SIGN_IDENTITY:-}"
 if [[ -z "$SIGN_ID" ]]; then
@@ -93,12 +93,12 @@ fi
 
 # Every engine module ships; a fixed list once left one out (CI's bundled-engine check caught it).
 cp "$ROOT"/Engine/*.mjs "$RESOURCES/TonePilotEngine/"
-# The Claude SDKs (Amazon Bedrock / Anthropic API providers), exactly as locked; install
-# scripts never run, and pure JavaScript only.
-cp "$ROOT/Engine/package.json" "$ROOT/Engine/package-lock.json" "$RESOURCES/TonePilotEngine/"
-(cd "$RESOURCES/TonePilotEngine" && npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error) \
-    || { echo "Installing the engine's pinned dependencies failed" >&2; exit 1; }
-if find "$RESOURCES/TonePilotEngine" -name "*.node" | grep -q .; then echo "Unexpected native module in the engine" >&2; exit 1; fi
+# Keep the SDKs' thousands of individual files and the build tools outside the signed app.
+# Leave the engine modules separate, including the lazy import of claude.mjs.
+mkdir "$STAGE/sdk"
+cp "$ROOT/Engine/"{package.json,package-lock.json,claude.mjs} "$ROOT/bundle-sdk.mjs" "$STAGE/sdk/"
+(cd "$STAGE/sdk" && npm ci --include=dev --ignore-scripts --no-audit --no-fund --loglevel=error && \
+    node bundle-sdk.mjs "$RESOURCES/TonePilotEngine")
 # TonePilot's own Lightroom plug-in, for the app to install later. Nothing is installed here.
 cp -R "$ROOT/LightroomPlugin/TonePilot.lrplugin" "$RESOURCES/"
 

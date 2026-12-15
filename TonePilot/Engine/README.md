@@ -15,7 +15,7 @@ Mac app ──args──▶ engine.mjs ──TCP (localhost, token)──▶ Ton
 
 | Mode | Lightroom | Lock | Purpose |
 |---|---|---|---|
-| `doctor [--live]` | read | no | Setup checklist with fixes |
+| `doctor [--live]` | health check | no | Offline discovery or a live plug-in handshake. No selection or photo data. |
 | `inspect` | read | no | Current selection (IDs, filenames, formats) |
 | `compare --session dir` | read | no | Compare current exposure and WB sliders with verified read-back. Skip photos with changed identity or other visible Develop edits. |
 | `analyze --ids … --look … --strength … [--resume dir]` | read | yes | Baselines → measurements → scenes → AI → plan |
@@ -26,6 +26,16 @@ Mac app ──args──▶ engine.mjs ──TCP (localhost, token)──▶ Ton
 | `discard --session dir --confirm` | none | yes | Hide a plan that changed nothing |
 | `reference --session dir --id …` | read + journal | yes | Keep analyzed settings as scene reference; replan before any apply; `--scene … --clear-reference` resets |
 | `select --ids …` | selection only | no (refused while locked) | "Show in Lightroom"; needs TonePilot's plug-in |
+
+## Lightroom setup
+
+The Mac app runs `doctor --live`. Through the bundled MCP bridge it calls the Lightroom plug-in’s `ping` action with empty arguments and requires a boolean `pong: true`. MCP initialization, the desktop bridge version and listening sockets cannot establish that Lightroom answered. The alternative TonePilot plug-in uses its authenticated hello and writable-key response. Neither path asks for the current selection. Use **Read selection** to request it explicitly.
+
+The default Modules folder is a discovery hint. If no health check succeeds, Setup distinguishes an idle installation, an unconfirmed installation and a listener that failed the handshake. Check **File → Plug-in Manager → Lightroom MCP** and start the server, then run **Check again**. A working connection takes priority over local file and process searches. Offline `doctor` alone cannot complete Setup.
+
+Setup also checks that the bridge advertises selection, metadata, preview and Develop operations. Listing them does not exercise them. The [0.27.0 ping](https://github.com/Automaat/lightroom-mcp/blob/v0.27.0/plugin/LightroomMCP.lrplugin/PluginInfoProvider.lua#L195-L203) omits its version, so Setup reports an unknown active version. The pinned Node bridge and an inactive plug-in on disk may have different versions.
+
+**Compatibility limit.** Lightroom MCP 0.24.1 is the previously tested combination. [Plug-in 0.27.0](https://github.com/Automaat/lightroom-mcp/blob/v0.27.0/plugin/LightroomMCP.lrplugin/HandlerMetadata.lua#L263-L301) requires `sections: ["developSettings"]` for metadata to include Develop values. The pinned 0.24.1 bridge rejects this argument. Keep 0.27.0 in place for connection checks. Analysis, write verification and restore depend on those values and remain unsupported with that pairing. See [the fixture evidence](../../docs/EVIDENCE.md#lightroom-mcp-detection-066).
 
 ## Modules
 

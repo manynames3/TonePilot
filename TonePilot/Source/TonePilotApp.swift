@@ -48,7 +48,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             Rail().frame(width: 272)
             VStack(spacing: 0) {
-                if let op = model.operation, op.kind != .doctor || model.doctor == nil { ProgressPanel(op: op) }
+                if let op = model.operation, op.kind != .doctor || (model.route != .setup && !starting) { ProgressPanel(op: op) }
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .background(Theme.paper)
@@ -60,9 +60,25 @@ struct RootView: View {
         .onExitCommand { model.stop() }
     }
 
+    private var starting: Bool {
+        model.route == .newPass && (model.loadingSessions || (model.doctor == nil && model.operation?.kind == .doctor))
+    }
+
     @ViewBuilder private var detail: some View {
         switch model.route {
         case .setup: SetupView()
+        case .newPass where starting:
+            VStack(spacing: 16) {
+                Monogram().frame(width: 56, height: 56)
+                Text("Opening TonePilot").font(Theme.display).tracking(-1)
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text(model.loadingSessions ? "Loading saved sessions…" : "Checking Lightroom and your AI service…")
+                        .font(Theme.body).foregroundStyle(Theme.muted)
+                }
+                Button("View setup") { model.route = .setup }
+                    .buttonStyle(QuietButtonStyle()).padding(.top, 4)
+            }
         case .newPass: NewPassView()
         case .session(let id):
             if let summary = model.sessions.first(where: { $0.id == id }), summary.isLegacy { LegacySessionView(summary: summary) }
@@ -156,14 +172,20 @@ private struct Rail: View {
     }
 
     private var connection: some View {
-        let live = model.doctor?.checks.first { $0.id == "live-bridge" }
+        let checking = model.operation?.kind == .doctor
+        let live = checking ? nil : model.doctor?.connection
         let ok = live?.ok == true
+        let connectionTitle: String
+        if model.loadingSessions { connectionTitle = "Opening sessions…" }
+        else if checking { connectionTitle = "Checking Lightroom…" }
+        else if live == nil { connectionTitle = "Connection unconfirmed" }
+        else { connectionTitle = ok ? "Lightroom connected" : "Lightroom not connected" }
         return VStack(alignment: .leading, spacing: 0) {
             Theme.cream.opacity(0.14).frame(height: 1)
             HStack(alignment: .top, spacing: 10) {
-                Circle().fill(ok ? Theme.verified : model.doctor == nil ? Theme.railText : Theme.danger).frame(width: 9, height: 9).padding(.top, 4)
+                Circle().fill(ok ? Theme.verified : live == nil ? Theme.railText : Theme.danger).frame(width: 9, height: 9).padding(.top, 4)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ok ? "Lightroom connected" : model.doctor == nil ? "Checking Lightroom…" : "Lightroom not connected")
+                    Text(connectionTitle)
                         .font(Theme.secondaryStrong).foregroundStyle(Theme.cream)
                     if let d = live?.detail { Text(d).font(Theme.secondary).foregroundStyle(Theme.railText).lineLimit(2) }
                 }
