@@ -21,6 +21,7 @@ struct Notice: Identifiable { let id = UUID(); let title: String; let message: S
 @MainActor
 final class AppModel: ObservableObject {
     @Published var doctor: DoctorReport?
+    @Published private(set) var loadingSessions = true
     @Published var selection: SelectionReport?
     @Published var selectionError: String?
     @Published var freshAssessment = false
@@ -47,14 +48,15 @@ final class AppModel: ObservableObject {
     private var launched = false
     private var hasShownPhotos = false
 
-    var busy: Bool { operation != nil }
-    var ready: Bool { doctor?.ready ?? false }
+    var busy: Bool { loadingSessions || operation != nil }
+    var ready: Bool { doctor?.ready == true && operation?.kind != .doctor }
     var attentionSessions: [SessionSummary] { sessions.filter { $0.attention == true } }
 
     func launch() async {
         guard !launched else { return }
         launched = true
         await loadSessions()
+        loadingSessions = false
         // After a crash or force quit, take the photographer straight to the session that needs checking.
         if let interrupted = sessions.first(where: { $0.status == "interrupted" }) { await open(interrupted.id) }
         await checkSetup()
@@ -64,9 +66,10 @@ final class AppModel: ObservableObject {
     // MARK: Read-only
 
     func checkSetup(live: Bool = true) async {
-        guard let data = await perform(.init(kind: .doctor, title: "Checking Lightroom, plug-in and AI service"),
-                                       ["--mode", "doctor"] + (live ? ["--live"] : [])) else { return }
-        doctor = try? JSONDecoder().decode(DoctorReport.self, from: data)
+        guard !busy else { return }
+        let data = await perform(.init(kind: .doctor, title: "Checking Lightroom, plug-in and AI service"),
+                                 ["--mode", "doctor"] + (live ? ["--live"] : []))
+        doctor = data.flatMap { try? JSONDecoder().decode(DoctorReport.self, from: $0) }
     }
 
     func readSelection() async {

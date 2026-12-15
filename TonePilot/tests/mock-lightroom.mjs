@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Fake Lightroom MCP bridge (JSON-RPC over stdio) around the shared fake Lightroom in
 // mock-core.mjs. The engine starts one per run, as it does the real bridge.
-import {callTool, FIELDS} from './mock-core.mjs';
+import {callTool, FIELDS, load, save} from './mock-core.mjs';
 import {recordSecrets} from './mock-answers.mjs';
 
 recordSecrets('bridge');
@@ -19,11 +19,22 @@ function handle(msg) {
   const {id} = msg;
   if (msg.method === 'initialize') return respond(id, {protocolVersion: '2025-03-26', serverInfo: {name: 'tonepilot-mock', version: process.env.TONEPILOT_MOCK_BRIDGE_VERSION || '0.24.1'}, capabilities: {}});
   if (msg.method === 'tools/list') {
-    return respond(id, {tools: [{name: 'set_develop_settings', inputSchema: {type: 'object', properties: {
+    const reads = ['get_selected_photos', 'get_photo_metadata', 'get_photo_preview']
+      .map(name => ({name, inputSchema: {type: 'object', properties: {}}}));
+    return respond(id, {tools: [...reads, {name: 'set_develop_settings', inputSchema: {type: 'object', properties: {
       photo_id: {type: 'string'}, settings: {type: 'object', additionalProperties: false,
-        properties: Object.fromEntries(WRITABLE.map(k => [k, {type: 'number'}]))}}}}]});
+        properties: Object.fromEntries(WRITABLE.map(k => [k, {type: 'number'}]))}}}}]
+      .filter(tool => tool.name !== process.env.TONEPILOT_MOCK_MISSING_TOOL)});
   }
   if (msg.method !== 'tools/call') return error(id, 'Unknown method');
+  if (msg.params.name === 'ping' || process.env.TONEPILOT_RECORD_DOCTOR) {
+    const data = load();
+    (data.doctorCalls ||= []).push(msg.params);
+    save(data);
+    if (msg.params.name !== 'ping') return error(id, 'Setup may only ping');
+    if (data.pingReply === null) return error(id, 'Plug-in did not answer');
+    return text(id, data.pingReply ?? {pong: true});
+  }
   callTool(msg.params.name, msg.params.arguments || {}, {
     reply: result => {
       if (!result.image) return text(id, result);

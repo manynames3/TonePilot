@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {spawnSync} from 'node:child_process';
 import {childEnv} from './secrets.mjs';
-import {connectLightroom, readSelection, TESTED_BRIDGE_VERSION} from './lightroom.mjs';
+import {connectLightroom, TESTED_BRIDGE_VERSION} from './lightroom.mjs';
 import {bridgeFile} from './tonepilot-bridge.mjs';
 import {PROVIDERS} from './ai.mjs';
 
@@ -149,6 +149,93 @@ async function aiChecks(env, live) {
   return out;
 }
 
+// MCP initialization and tools/list end at the Node bridge. A tools/call ping
+// goes through that bridge to Lightroom's Lua handler. Never ask for a photo.
+async function probeLightroom() {
+  let client;
+  try {
+    client = await connectLightroom({timeout: 8000, connectTimeout: 3000});
+    if (client.kind === 'tonepilot') {
+      // connect() already authenticated hello and requested writable_keys.
+      return client.serverInfo?.version && client.serverInfo.lightroom && client.writableKeys?.size
+        ? {kind: client.kind, writableKeys: client.writableKeys} : null;
+    }
+    const reply = await client.tool('ping', {});
+    if (reply?.pong !== true || reply.error != null) return null;
+    // The MCP server's reported version belongs to the local Node bridge.
+    // Neither it nor an Info.lua on disk identifies the active Lightroom plug-in.
+    const version = typeof reply.pluginVersion === 'string' && /^\d+\.\d+\.\d+$/.test(reply.pluginVersion)
+      ? reply.pluginVersion : null;
+    return {kind: client.kind, version, tools: client.tools, writableKeys: client.writableKeys};
+  } catch {
+    // Never pass arbitrary server output, paths or tokens into the report.
+    return null;
+  } finally { await client?.close(); }
+}
+
+function listening(port) {
+  return /LISTEN/.test(run('/usr/sbin/lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN']).stdout || '');
+}
+
+function lightroomChecks(live, connection) {
+  const checks = [];
+  const app = connection ? 'Confirmed by the live connection' : lightroomApp();
+  const running = !!connection || run('/usr/bin/pgrep', ['-x', 'Adobe Lightroom Classic']).status === 0;
+  checks.push(check('lightroom-installed', app || running, 'Lightroom Classic installed', app || (running ? 'Running' : 'Not found'),
+    app || running ? null : 'Install Adobe Lightroom Classic.'));
+  checks.push(check('lightroom-running', running, 'Lightroom Classic running', running ? 'Running' : 'Not running',
+    running ? null : 'Open Lightroom Classic with the catalog you want to edit.'));
+
+  const own = connection?.kind === 'tonepilot';
+  if (own || fs.existsSync(bridgeFile())) {
+    checks.push(check('tonepilot-plugin', own, 'TonePilot Lightroom plug-in',
+      own ? 'Connected' : live ? 'No verified reply' : 'Connection not checked',
+      own ? null : 'Lightroom MCP can connect independently.', 'recommended'));
+  }
+  if (own) {
+    checks.push(check('live-bridge', true, 'Live Lightroom connection', 'TonePilot plug-in connected'));
+  } else if (connection) {
+    const {version, tools} = connection;
+    checks.push(check('plugin', true, 'Lightroom MCP plug-in', version ? 'Connected · ' + version : 'Connected'));
+    checks.push(check('live-bridge', true, 'Live Lightroom connection', 'Lightroom MCP answered'));
+    const required = new Map([['get_selected_photos', 'selection'], ['get_photo_metadata', 'metadata'],
+      ['get_photo_preview', 'previews'], ['set_develop_settings', 'Develop settings']]);
+    const missing = [...required].filter(([name]) => !tools?.has(name)).map(([, label]) => label);
+    checks.push(check('bridge-tools', !missing.length, 'Bridge operations',
+      !missing.length ? 'Selection, metadata, previews and Develop controls advertised' : 'Could not confirm ' + missing.join(', '),
+      !missing.length ? null : 'Check that TonePilot’s bundled bridge is available and try again.'));
+    const tested = version === TESTED_BRIDGE_VERSION;
+    checks.push(check('plugin-version', tested, 'Editing compatibility',
+      tested ? 'Previously tested with Lightroom MCP ' + version
+        : (version ? 'Lightroom MCP ' + version : 'Active plug-in version unknown') + ' · editing unverified',
+      tested ? null : 'Tested with Lightroom MCP ' + TESTED_BRIDGE_VERSION + '. With 0.27.0, the current bridge can’t read the Develop settings needed for analysis and editing.', 'recommended'));
+  } else {
+    const version = pluginVersion();
+    const open = [process.env.LIGHTROOM_MCP_REQUEST_PORT || 58763, process.env.LIGHTROOM_MCP_RESPONSE_PORT || 58764].some(listening);
+    const start = 'In Lightroom, open File → Plug-in Manager → Lightroom MCP and click Start Server.';
+    checks.push(check('plugin', version, 'Lightroom MCP plug-in',
+      version ? 'Detected in Modules' + (version === 'unknown' ? '' : ' · ' + version) : 'Installation unconfirmed',
+      version ? null : 'Check that Lightroom MCP is enabled in Plug-in Manager. Custom folders work too.'));
+    if (!live) {
+      checks.push(check('plugin-server', false, 'Lightroom MCP connection',
+        open ? 'Port listening · connection unverified' : 'No listener detected',
+        'Run the live setup check to confirm the connection.'));
+    } else {
+      checks.push(check('live-bridge', false, 'Live Lightroom connection',
+        open ? 'Port open · plug-in check failed' :
+          version ? 'Plug-in detected · server is off or unreachable' : 'No plug-in response',
+        open ? 'Restart the Lightroom MCP server in Plug-in Manager, then check again.' : start));
+    }
+  }
+  if (connection) {
+    const relative = !!connection.writableKeys?.has('IncrementalTemperature') && !!connection.writableKeys?.has('IncrementalTint');
+    checks.push(check('relative-wb', relative, 'White balance on JPEG, HEIC and TIFF',
+      relative ? 'Bridge advertises relative temperature and tint' : 'Relative white balance unavailable',
+      relative ? null : 'Use RAW files for white balance with this bridge.', 'recommended'));
+  }
+  return checks;
+}
+
 export async function runDoctor({live = false} = {}) {
   const checks = [];
   const major = Number(process.versions.node.split('.')[0]);
@@ -156,34 +243,8 @@ export async function runDoctor({live = false} = {}) {
   checks.push(check('node', major >= 18, 'Node.js runtime', 'Node ' + process.versions.node + (bundled ? ' (bundled)' : ' (system)'),
     major >= 18 ? null : bundled ? 'Reinstall TonePilot.' : 'Install Node.js 18 or newer, or use a build that bundles Node.'));
 
-  const app = lightroomApp();
-  checks.push(check('lightroom-installed', app, 'Lightroom Classic installed', app || 'Not found',
-    app ? null : 'Install Adobe Lightroom Classic.'));
-  const running = run('/usr/bin/pgrep', ['-x', 'Adobe Lightroom Classic']).status === 0;
-  checks.push(check('lightroom-running', running, 'Lightroom Classic running', running ? 'Running' : 'Not running',
-    running ? null : 'Open Lightroom Classic with the catalog you want to edit.'));
-
-  // TonePilot's own plug-in, when running, replaces the MCP bridge; the MCP checks then
-  // become recommendations only.
-  let own = null;
-  try { own = JSON.parse(fs.readFileSync(bridgeFile(), 'utf8')); } catch { /* not installed or never started */ }
-  const ownListening = !!own && /LISTEN/.test(run('/usr/sbin/lsof', ['-nP', '-iTCP:' + Number(own.requestPort), '-sTCP:LISTEN']).stdout || '');
-  // Shown only once installed: it isn't verified inside Lightroom yet, so setup doesn't ask for it.
-  if (own) checks.push(check('tonepilot-plugin', ownListening, 'TonePilot Lightroom plug-in', ownListening ? 'Listening (version ' + (own.plugin || '?') + ')' : 'Not running',
-    ownListening ? null : 'Restart Lightroom Classic; until then the Lightroom MCP bridge is used.', 'recommended'));
-  const mcpSeverity = ownListening ? 'recommended' : 'required';
-
-  const version = pluginVersion();
-  checks.push(check('plugin', version, 'Lightroom MCP plug-in', version ? 'Version ' + version : 'Not installed',
-    version ? null : 'Install the Lightroom MCP plug-in (github.com/Automaat/lightroom-mcp), then enable it in File → Plug-in Manager.', mcpSeverity));
-  if (version) {
-    checks.push(check('plugin-version', version === TESTED_BRIDGE_VERSION, 'Plug-in version verified',
-      version === TESTED_BRIDGE_VERSION ? 'Matches the tested version' : 'Installed ' + version + '; TonePilot was verified with ' + TESTED_BRIDGE_VERSION,
-      version === TESTED_BRIDGE_VERSION ? null : 'Install plug-in version ' + TESTED_BRIDGE_VERSION + ' or proceed with care.', 'recommended'));
-  }
-  const listening = /LISTEN/.test(run('/usr/sbin/lsof', ['-nP', '-iTCP:58763', '-sTCP:LISTEN']).stdout || '');
-  checks.push(check('plugin-server', listening, 'Plug-in server listening', listening ? 'Port 58763' : 'Not listening',
-    listening ? null : 'In Lightroom: File → Plug-in Manager → Lightroom MCP, scroll down, click Start Server and tick "Auto-start server on Lightroom launch" so this is only needed once. ("Installed and running" in the list only means the plug-in loaded.)', mcpSeverity));
+  const connection = live ? await probeLightroom() : null;
+  checks.push(...lightroomChecks(live, connection));
   const server = bridgeServer();
   checks.push(check('bridge-server', server.ok, 'Bridge server ' + TESTED_BRIDGE_VERSION, server.where,
     server.ok ? null : 'Connect to the internet once so the pinned bridge can be downloaded, or use a bundled build.', 'recommended'));
@@ -201,23 +262,6 @@ export async function runDoctor({live = false} = {}) {
   checks.push(check('storage', writable, 'Session records', writable ? 'Private folder ready' : 'Not writable',
     writable ? null : 'Check permissions on ~/Library/Application Support/TonePilot.'));
 
-  if (live && running && (listening || ownListening)) {
-    let detail, ok = false, client = null;
-    try {
-      client = await connectLightroom();
-      const sel = await readSelection(client, 1);
-      ok = true;
-      detail = (client.kind === 'tonepilot' ? 'TonePilot plug-in ' : 'Bridge ') + (client.serverInfo?.version || '?') + ' answered; ' + sel.count + ' photo' + (sel.count === 1 ? '' : 's') + ' selected';
-      const relative = !!client.writableKeys?.has('IncrementalTemperature') && !!client.writableKeys?.has('IncrementalTint');
-      checks.push(check('relative-wb', relative, 'White balance on JPEG, HEIC and TIFF',
-        relative ? 'The bridge can read and write Lightroom\'s relative white balance' : 'The installed bridge can only change white balance on RAW files',
-        relative ? null : 'iPhone and other JPEG/HEIC photos need a bridge that supports Lightroom\'s IncrementalTemperature/IncrementalTint. RAW files are not affected.',
-        'recommended'));
-    } catch (e) { detail = e.message; }
-    finally { await client?.close(); }
-    checks.push(check('live-bridge', ok, 'Live Lightroom connection', detail,
-      ok ? null : 'Restart the plug-in server in Lightroom’s Plug-in Manager and try again.'));
-  }
   const ready = checks.filter(c => c.severity === 'required').every(c => c.ok);
   return {ready, checks};
 }

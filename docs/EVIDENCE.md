@@ -8,6 +8,18 @@ Every claim TonePilot makes should trace to a row here. Three kinds of evidence 
 
 Machine: Apple M4 Mac mini, 16 GB, macOS 27, Lightroom Classic 14.5.1, Lightroom MCP plug-in and bridge 0.24.1, Codex CLI 0.160.0, Node 22.23.1.
 
+## 0.6.6 Mac startup (December 14, 2026)
+
+The 0.6.6 build 10 development archive contained 3,780 regular files, down from 18,164 in the installed 0.6.5 app. The build bundles the AI provider libraries and keeps their notices. All 18 simulated provider tests passed using the packaged engine and bundled Node. All 252 automated tests passed locally. First-launch time on another Mac and the cause of the reported delay remain unverified. In-app progress appears only after macOS starts TonePilot.
+
+## Lightroom MCP detection (0.6.6)
+
+**Simulated, December 14, 2026.** The isolated Mac build used the actual bundled 0.24.1 bridge and two temporary loopback ports. A synthetic plug-in in a custom location answered the heartbeat and the explicit ping. Both had empty parameters. Setup completed with simulated Codex sign-in. An invalid reply on listening sockets, a default installation with the server off and no installation or connection each kept Setup incomplete. Inspected the native Setup screen for all four reports. The developer snapshot tool requests a synthetic selection only after it captures Setup.
+
+**Protocol coverage.** Exercised the tagged v0.27.0 [selection](https://github.com/Automaat/lightroom-mcp/blob/v0.27.0/plugin/LightroomMCP.lrplugin/HandlerSelection.lua), [metadata](https://github.com/Automaat/lightroom-mcp/blob/v0.27.0/plugin/LightroomMCP.lrplugin/HandlerMetadata.lua), [preview](https://github.com/Automaat/lightroom-mcp/blob/v0.27.0/plugin/LightroomMCP.lrplugin/HandlerPreview.lua) and [Develop](https://github.com/Automaat/lightroom-mcp/blob/v0.27.0/plugin/LightroomMCP.lrplugin/HandlerDevelop.lua) handlers with Lua stubs and an in-memory photo. Selection pagination, a stub thumbnail and a simulated RAW settings update worked. Metadata with `photo_id` alone omitted Develop values before and after the update. Requesting the Develop section returned them in the Lua fixture, but the actual pinned bridge validator rejected `sections`. A successful ping cannot certify editing.
+
+**Still pending.** Confirm the live handshake from a custom folder on the MacBook. Full 0.27.0 support requires a compatible metadata request, verified selection, previews and Develop read-back in Lightroom, followed by the approved disposable-catalog G1 cycle. No real catalog, assessments or edits were used for this fix.
+
 ## 0.6.5 Mac distribution (December 14, 2026)
 
 The original ad hoc ZIP failed Gatekeeper assessment. The replacement build 9 carries Developer ID Application signatures on the app, analyzer and bundled Node runtime. Apple notarized it. The stapled app passed strict signature verification, Gatekeeper and `syspolicy_check distribution` before and after ZIP extraction. The download from the private Latest release matched SHA-256 `a4aea14f9de5ceff56f32610bad90695021c8a2872b7548c0b065fb9d615cd8a`.
@@ -157,7 +169,7 @@ An independent review reproduced four failures involving the cumulative exposure
 
 ## Simulated (automated, `node --test TonePilot/tests/*.test.mjs`)
 
-242 tests passed using simulated Lightroom connections. No real photos or catalogs are changed. The workflow and recovery checks cover both the mock MCP bridge and a simulation of TonePilot’s own plug-in.
+252 tests passed on macOS using simulated Lightroom connections. No real photos or catalogs are changed. The workflow and recovery checks cover both the mock MCP bridge and a simulation of TonePilot’s own plug-in.
 
 | Suite | Covers |
 |---|---|
@@ -172,6 +184,7 @@ An independent review reproduced four failures involving the cumulative exposure
 | `cloud.test.mjs` (9) | TonePilot Cloud's handler with fakes for SSM, DynamoDB and Bedrock: tampered, re-signed, expired and malformed licenses → 401; over-limit, non-JPEG and oversize requests → 400 before the model or the counter; two concurrent requests at cap − 1 → exactly one 429; schema and model chosen by the server whatever the body says; log lines hold only licenseId, image count, tokens, ms, status (no prompt, image, answer, license signature or internal error); app-side error messages; the real engine through the handler on a local port reaches the same decisions as Codex; only the normalized assessment is returned; the Lambda package holds every module it imports |
 | `bridgepatch.test.mjs` (2) | Bridge patch adds exactly two keys with backups, idempotent, refuses other versions |
 | `bridge.test.mjs` (9) | Read-only selection, empty selection, over-limit selection, disconnected plug-in, unverified bridge version, pinned bridge, doctor completeness |
+| `doctor.test.mjs` (10) | Plug-in health replies, custom and default locations, offline discovery, port and tool failures, compatibility notices, alternative bridge, independent requirements and the Swift Setup completion gate |
 | `benchmark.test.mjs` (14) | Wilson intervals, blind-scoring requirement, small samples never "validated", interval-based gates, per-skin-group and lighting breakdowns, calibration threshold, repeatability |
 | `sandbox-cycle.test.mjs` (6) | G1 protocol against mock Lightroom: verifies real-change requirements, WB-mode restore, refusal to overwrite a manual edit, and sandbox path restrictions; does not count as real G1 evidence |
 | `consistency.test.mjs` (31) | Assessment reuse, references, scene agreement, mixed light, exposure caps, after-edit checks, comparable faces, replay and read-only comparison |

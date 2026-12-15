@@ -19,6 +19,8 @@ Builds into `~/Applications/TonePilot.app` (override with `TONEPILOT_APP_PATH`).
 
 The bundled runtime is the official Node.js darwin-arm64 build pinned in `build.sh` by version and SHA-256 (from nodejs.org's `SHASUMS256.txt`), cached in `TonePilot/.build/`. Only `bin/node` ships, as `Contents/Helpers/node`; it alone gets the JIT entitlement (`Node.entitlements`) under the hardened runtime. The app runs the engine, the bridge and the Codex CLI on it. `TONEPILOT_BUNDLE_NODE=0` skips it, and the app then falls back to a system Node.
 
+The build uses the locked development dependency `esbuild` in a temporary folder. Only the bundled provider code and third-party notices ship from that step. Run `zsh TonePilot/tests/packaged-providers.sh /path/to/TonePilot.app` to test the packaged providers against simulated services.
+
 The app uses `@StateObject` instead of `@State` deliberately: on the macOS 27 SDK, `@State` is a macro whose plugin ships only with full Xcode.
 
 ## AI service

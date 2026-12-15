@@ -6,25 +6,19 @@ struct SetupView: View {
     @EnvironmentObject var model: AppModel
     @StateObject private var showPassed = Disclosure()
 
-    // Problems first; once everything passes, the green list folds away.
-    private func visible(_ doctor: DoctorReport) -> [Check] {
-        let failing = doctor.checks.filter { !$0.ok }, passed = doctor.checks.filter(\.ok)
-        return doctor.ready && !showPassed.open ? failing : failing + passed
-    }
-
     var body: some View {
         Page {
             SectionLabel(step: nil, title: "Setup")
             Text("Connect TonePilot to Lightroom").font(Theme.display).tracking(-1.4).padding(.top, 10)
             Text("TonePilot works inside Lightroom Classic through a local plug-in and uses your AI service for assessment. Everything required must pass before your first pass.")
                 .font(Theme.body).foregroundStyle(Theme.muted).fixedSize(horizontal: false, vertical: true).padding(.top, 6)
-            if let doctor = model.doctor {
+            if let doctor = model.doctor, model.operation?.kind != .doctor {
                 if doctor.ready {
-                    Callout(tone: .verified, systemImage: "checkmark.seal.fill", title: "Ready for a first pass",
-                            message: "All \(doctor.checks.filter { $0.required }.count) required checks passed: Lightroom, the plug-in and your AI service all answered. Select photos in Lightroom to begin.")
+                    Callout(tone: .verified, systemImage: "checkmark.seal.fill", title: "Setup complete",
+                            message: "Lightroom is connected. In New first pass, choose Read selection to load photos.")
                         .padding(.top, 24)
                 }
-                let rows = visible(doctor)
+                let rows = doctor.visibleChecks(showPassed: showPassed.open)
                 if !rows.isEmpty {
                     VStack(spacing: 0) {
                         ForEach(rows) { check in
@@ -40,9 +34,14 @@ struct SetupView: View {
                     Button(showPassed.open ? "Hide passed checks" : "Show all \(doctor.checks.count) checks") { showPassed.open.toggle() }
                         .buttonStyle(QuietButtonStyle()).padding(.top, 12)
                 }
+            } else if model.loadingSessions || model.operation?.kind == .doctor {
+                HStack(spacing: 12) {
+                    ProgressView().controlSize(.small)
+                    Text(model.loadingSessions ? "Loading saved sessions…" : "Checking Lightroom, the plug-in and the AI service…")
+                        .font(Theme.body).foregroundStyle(Theme.muted)
+                }.padding(.top, 28)
             } else {
-                HStack(spacing: 12) { ProgressView().controlSize(.small); Text("Checking Lightroom, the plug-in and the AI service…").font(Theme.body).foregroundStyle(Theme.muted) }
-                    .padding(.top, 28)
+                Text("Choose Check again to confirm the Lightroom connection.").font(Theme.body).padding(.top, 28)
             }
             HStack(spacing: 12) {
                 if model.ready {
@@ -225,7 +224,7 @@ private struct CheckRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 10) {
                     Text(check.title).font(Theme.serif(16))
-                    if !check.required { Text("RECOMMENDED").font(.system(size: 11, weight: .bold)).tracking(1.2).foregroundStyle(Theme.muted) }
+                    if !check.required && check.id != "plugin-version" { Text("RECOMMENDED").font(.system(size: 11, weight: .bold)).tracking(1.2).foregroundStyle(Theme.muted) }
                 }
                 if let detail = check.detail { Text(detail).font(Theme.secondary).foregroundStyle(Theme.muted).textSelection(.enabled) }
                 if !check.ok, let fix = check.fix {
@@ -275,6 +274,10 @@ struct NewPassView: View {
                             message: "Open it from the sidebar and settle it before starting new work on the same photos.")
                         .padding(.bottom, 24)
                 }
+                if let notice = model.doctor?.compatibilityNotice, let message = notice.fix {
+                    Callout(tone: .attention, systemImage: "info.circle", title: notice.detail ?? notice.title, message: message)
+                        .padding(.bottom, 20)
+                }
                 selectionSection
                 Rule().padding(.vertical, 24)
                 lookSection
@@ -285,7 +288,6 @@ struct NewPassView: View {
             }
             bottomBar
         }
-        .task { if model.selection == nil && model.ready { await model.readSelection() } }
     }
 
     // MARK: Step 1
