@@ -77,6 +77,7 @@ struct RootView: View {
 // Scrolling paper page with consistent margins, used by every screen.
 struct Page<Content: View>: View {
     var maxWidth: CGFloat = 820
+    var scrollPhoto: String? = nil
     @ViewBuilder var content: Content
     var body: some View {
         ScrollViewReader { proxy in
@@ -87,9 +88,8 @@ struct Page<Content: View>: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .scrollIndicators(.automatic)
-            // A filmstrip frame asks the page to bring its card into view.
-            .onReceive(NotificationCenter.default.publisher(for: .scrollToPhoto)) { note in
-                if let id = note.object as? String { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("photo-" + id, anchor: .center) } }
+            .onChange(of: scrollPhoto) { _, id in
+                if let id { withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("photo-" + id) } }
             }
         }
     }
@@ -218,6 +218,11 @@ private struct SessionRailRow: View {
     let s: SessionSummary
     var dim = false
     private var selected: Bool { model.route == .session(s.id) }
+    private var needsReview: Bool {
+        guard s.status == "applied" else { return false }
+        if selected, let session = model.session, session.id == s.id { return session.photos.contains(where: \.needsReview) }
+        return s.attention == true || ["flagged", "unsupported", "stale", "apply-failed"].contains { (s.counts?[$0] ?? 0) > 0 }
+    }
     var body: some View {
         Button { Task { await model.open(s.id) } } label: {
             VStack(alignment: .leading, spacing: 4) {
@@ -228,8 +233,8 @@ private struct SessionRailRow: View {
                     if s.running != nil { ProgressView().controlSize(.mini).tint(Theme.accentLight) }
                 }
                 HStack(spacing: 6) {
-                    Circle().fill(sessionTone(s.status).color).frame(width: 7, height: 7)
-                    Text(s.isLegacy ? "TonePilot 0.4 · no changes" : s.label).font(Theme.secondary).lineLimit(1)
+                    Circle().fill(needsReview ? Theme.attention : sessionTone(s.status).color).frame(width: 7, height: 7)
+                    Text(s.isLegacy ? "TonePilot 0.4 · no changes" : needsReview ? "Needs review" : s.label).font(Theme.secondary).lineLimit(1)
                     Spacer(minLength: 6)
                     Text(Format.plural(s.photoCount ?? 0, "photo")).font(Theme.secondary).lineLimit(1).fixedSize()
                 }

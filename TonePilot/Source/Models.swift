@@ -63,7 +63,57 @@ struct SceneInfo: Decodable, Identifiable, Hashable {
     let startedBecause: [String]?; let span: Span?; let flash: Bool?
     struct Span: Decodable, Hashable { let from: String; let to: String }
     let consistency: Consistency?
-    struct Consistency: Decodable, Hashable { let line: String? }
+    struct Consistency: Decodable, Hashable {
+        struct Range: Decodable, Hashable { let frames: Int; let brightnessEV: Double? }
+        let line: String?
+        let before, planned, measured: Range?
+
+        func summary(showPlan: Bool) -> String? {
+            guard let before, let start = before.brightnessEV else { return showPlan ? line : nil }
+            let prefix = "Skin brightness range · \(before.frames) frames · " + String(format: "%.2f", start)
+            if let end = measured?.brightnessEV {
+                return prefix + String(format: " → %.2f EV measured", end)
+            }
+            guard showPlan, let end = planned?.brightnessEV else { return prefix + " EV before" }
+            return prefix + String(format: " → %.2f EV planned", end)
+                + (end > start + 0.05 ? " · Wider spread" : "")
+        }
+    }
+
+    func lighting(_ members: [PhotoView]) -> String? {
+        let lights = Set(members.compactMap { $0.ai?.illuminant }.filter { $0 != "unknown" })
+        if lights.contains("mixed") || members.contains(where: { $0.ai?.mixedLighting == true }) {
+            return flash == true ? "Flash · Mixed light" : "Mixed light"
+        }
+        if flash == true { return "Flash" }
+        if lights.count == 1, let light = lights.first {
+            if light == "window" { return "Window light" }
+            if light == "led" { return "LED" }
+            return light.replacingOccurrences(of: "-", with: " ").capitalized
+        }
+        return flash == false ? "Ambient light" : nil
+    }
+}
+
+// A verified write counts once per photo, even when both WB sliders moved.
+// Never infer success from the session label, which can cover a subset of the plan.
+struct ReviewSummary {
+    let verified, unchanged, review, proposed: Int
+    let appliedWB, appliedExposure, plannedWB: Int
+    let settled: Bool
+
+    init(_ photos: [PhotoView]) {
+        let applied = photos.filter { $0.state == "applied" }
+        let pending = photos.filter(\.isApplicable)
+        verified = applied.count
+        proposed = pending.count
+        unchanged = photos.filter { $0.state == "skipped" }.count
+        review = photos.filter(\.needsReview).count
+        settled = !photos.isEmpty && verified + unchanged == photos.count && review == 0
+        appliedWB = applied.filter(\.changesWB).count
+        appliedExposure = applied.filter { $0.move("Exposure2012") != 0 }.count
+        plannedWB = pending.filter(\.changesWB).count
+    }
 }
 
 struct PhotoView: Decodable, Identifiable, Hashable {
@@ -81,15 +131,18 @@ struct PhotoView: Decodable, Identifiable, Hashable {
 
     var isApplicable: Bool { state == "proposed" || state == "apply-failed" }
     var showReasonInline: Bool { state != "skipped" && changes.isEmpty && !reason.isEmpty }
+    fileprivate func move(_ keys: String...) -> Double {
+        guard let row = changes.first(where: { keys.contains($0.key) }),
+              let start = row.original,
+              let end = state == "applied" ? (row.applied ?? row.proposed) : row.proposed else { return 0 }
+        return end - start
+    }
+    fileprivate var changesWB: Bool {
+        move("Temperature", "IncrementalTemperature") != 0 || move("Tint", "IncrementalTint") != 0
+    }
     // Describe the final sliders, never an AI request that was withheld.
     var editSummary: String? {
         guard state == "proposed" || state == "applied" else { return nil }
-        func move(_ keys: String...) -> Double {
-            guard let row = changes.first(where: { keys.contains($0.key) }),
-                  let start = row.original,
-                  let end = state == "applied" ? (row.applied ?? row.proposed) : row.proposed else { return 0 }
-            return end - start
-        }
         let exposure = move("Exposure2012")
         let temperature = move("Temperature", "IncrementalTemperature")
         let tint = move("Tint", "IncrementalTint")
@@ -109,7 +162,10 @@ struct PhotoView: Decodable, Identifiable, Hashable {
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
-    var needsReview: Bool { ["flagged", "stale", "apply-mismatch", "restore-mismatch", "writing", "restoring", "apply-failed"].contains(state) || restoreConflict != nil || reviewRecommended == true }
+    var needsReview: Bool {
+        ["flagged", "unsupported", "stale", "apply-mismatch", "restore-mismatch", "writing", "restoring", "apply-failed"].contains(state)
+            || restoreConflict != nil || restore?.outcome == "not-restored" || reviewRecommended == true
+    }
 }
 
 struct ChangeRow: Decodable, Identifiable, Hashable {

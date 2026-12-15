@@ -15,8 +15,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-VERSION="0.6.4"
-BUILD_NUMBER="${TONEPILOT_BUILD_NUMBER:-8}"
+VERSION="0.6.5"
+BUILD_NUMBER="${TONEPILOT_BUILD_NUMBER:-9}"
 APP="${TONEPILOT_APP_PATH:-$HOME/Applications/TonePilot.app}"
 SIGN_ID="${TONEPILOT_SIGN_IDENTITY:-}"
 if [[ -z "$SIGN_ID" ]]; then

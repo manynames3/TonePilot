@@ -1,5 +1,9 @@
 # TonePilot screenshots
 
+## 0.6.5
+
+**scene-review.png** shows the Mac app on December 14, 2026 with a synthetic 12-photo plan and its simulated result. Two deliberately uncertain assessments trigger the review filter. The files, slider values and measurements are test fixtures.
+
 ## 0.6.4
 
 **portrait-review.png** shows the native app with synthetic studio and wedding sessions on December 14, 2026. Studio values come from a simulated bridge and AI. No client files or live catalog data appear here.

@@ -8,9 +8,9 @@
   <sub>Use a backed-up test catalog only. This build is not notarized and macOS may block it.</sub>
 </p>
 
-![TonePilot showing verified temperature and tint changes with a one-line explanation and expandable details](docs/screenshots/portrait-review.png)
+![TonePilot showing two photos that need review after verifying ten edits in a twelve-photo pass](docs/screenshots/scene-review.png)
 
-<sub>Simulated studio session. The check confirms Lightroom settings. You judge the photograph.</sub>
+<sub>Simulated studio session. Ten edits verified, two photos to check. Verification covers the slider values. You judge the photographs.</sub>
 
 ## One shoot, different light
 
@@ -18,8 +18,9 @@ A couple steps from open shade into a warm reception hall. Syncing the same whit
 
 1. **Select up to 20 photos.** Start a first pass in TonePilot. Analysis leaves Lightroom untouched.
 2. **Pick the frame you like.** Keep it as a scene reference. TonePilot checks faces, white surfaces and highlight headroom, and can keep an individual skin correction when the scene average would reverse it.
-3. **Scan the changes.** See the original and proposed sliders side by side. Open **Details** for measurements and model confidence. Filter to photos needing review. Flagged proposals start unchecked.
-4. **Apply your picks.** TonePilot checks for intervening edits and reads settings back from Lightroom. After finishing by hand, **Compare my Lightroom adjustments** shows which sliders you moved and by how much.
+3. **Scan the changes.** Compare slider values side by side. Press **⌘↑** or **⌘↓** to move between photos and **⌘K** to toggle an edit. Proposals marked for review start unchecked. Open **Details** for measurements and confidence.
+4. **Apply your picks.** The count includes selected edits in collapsed or filtered scenes. TonePilot checks for intervening edits and reads settings back from Lightroom.
+5. **Go straight to exceptions.** After applying, see exposure and white balance counts, then use **Show in Lightroom** to check the frames that need attention. Choose **All** to revisit the full pass. **Compare my edits** shows how the sliders changed after your finishing touches.
 
 ## Try the private preview
 

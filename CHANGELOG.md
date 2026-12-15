@@ -2,6 +2,12 @@
 
 Every claim here is backed by [docs/EVIDENCE.md](docs/EVIDENCE.md), which keeps real, simulated and unmeasured results apart.
 
+## 0.6.5 — private developer preview (December 14, 2026)
+
+- **Start with exceptions.** After applying, completed scenes collapse. If no proposals remain and some photos need review, the session opens on those photos. Switch to **All** to see the entire pass.
+- **See what changed.** The dashboard counts edits, verified writes and photos that need attention. Scene summaries distinguish the planned brightness range from measurements after editing.
+- **Review faster.** Jump to Lightroom from a scene, navigate with ⌘↑ and ⌘↓ and toggle the highlighted proposal with ⌘K. The confirmation counts selections outside the current view. No changes to exposure or white balance decisions.
+
 ## 0.6.4 — private developer preview (December 14, 2026)
 
 - Review cards show slider changes, a short summary and one verification status. Open **Details** for measurements, model confidence and the full reasoning. Conflicts, mismatches and review warnings stay visible.
