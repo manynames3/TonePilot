@@ -8,6 +8,12 @@ Every claim TonePilot makes should trace to a row here. Three kinds of evidence 
 
 Machine: Apple M4 Mac mini, 16 GB, macOS 27, Lightroom Classic 14.5.1, Lightroom MCP plug-in and bridge 0.24.1, Codex CLI 0.160.0, Node 22.23.1.
 
+## 0.6.5 Mac distribution (December 14, 2026)
+
+The original ad hoc ZIP failed Gatekeeper assessment. The replacement build 9 carries Developer ID Application signatures on the app, analyzer and bundled Node runtime. Apple notarized it. The stapled app passed strict signature verification, Gatekeeper and `syspolicy_check distribution` before and after ZIP extraction. The download from the private Latest release matched SHA-256 `a4aea14f9de5ceff56f32610bad90695021c8a2872b7548c0b065fb9d615cd8a`.
+
+On the development Mac running macOS 27.2.1, Launch Services opened the downloaded app with a fresh test profile and simulated Lightroom. The Setup screen rendered. This does not establish first-launch reliability on another Mac. A stall reported with the earlier package has not been reproduced locally.
+
 ## 0.6.5 scene review (December 14, 2026, simulated)
 
 Inspected native views of six synthetic sessions including a completed pass, a pass with 10 verified edits and 2 exceptions, plans, an interrupted write and partial restoration. A test build at 1040 × 720 handled next/previous photo and toggled the highlighted proposal off and back on (2 → 1 → 2 selected). Swift checks cover per-photo white balance counts, exposure, rounding, failed restores, review flags and planned versus measured ranges. All 242 engine tests and 29 packaged analyzer checks passed. No real edits, recovery tests, performance claims or photographic-quality judgments were made for this update.

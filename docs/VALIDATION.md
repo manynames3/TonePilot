@@ -1,6 +1,6 @@
 # Validation gates
 
-TonePilot moves forward only when a gate passes with real evidence. Status as of v0.6.3 (December 12, 2026).
+TonePilot moves forward only when a gate passes with real evidence. Status as of v0.6.5 (December 14, 2026).
 
 | Gate | What it proves | Status |
 |---|---|---|
@@ -9,7 +9,7 @@ TonePilot moves forward only when a gate passes with real evidence. Status as of
 | G2 | Real read-only analysis on representative RAW galleries | **Partial** — HEIC and RAW analysis, including 20 RAW from one shoot; representative galleries still needed |
 | G3 | Photographic quality, blind | **Not run** — needs ≥ 100 held-out photos and independent raters |
 | G4 | Scale: 20 → 100 → 500 photos | **Not started** — 20-photo limit stays |
-| G5 | Distribution: Developer ID signing, notarization, dependency bundling | **Prepared** — scripts ready, no credentials used |
+| G5 | Distribution: Developer ID signing, notarization, dependency bundling | **Partial** — signed, notarized and stapled ZIP verified on the development Mac. Independent installation and onboarding checks remain. |
 | G6 | Repeatability | **Small pilot only** — 100% decision/setting agreement on 10 RAW × 2; the 50-photo × 3 gate is not run; fresh assessments required |
 
 ## G1 — controlled real-write cycle
@@ -61,9 +61,12 @@ Raise `MAX_JOB_PHOTOS` (guard.mjs) 20 → 100 only after: G1 passed; ~~the per-w
 
 ## G5 — distribution
 
+Use the [private release procedure](RELEASING.md) for Xcode-managed signing and the final distribution checks. For local Developer ID identities and a configured notary profile, the equivalent signing steps are below.
+
 ```bash
 TONEPILOT_SIGN_IDENTITY="Developer ID Application: …" TONEPILOT_APP_PATH=dist/TonePilot.app ./TonePilot/build.sh
 TONEPILOT_NOTARY_PROFILE=tonepilot-notary ./TonePilot/notarize.sh dist/TonePilot.app
+TEAM_ID="${TEAM_ID:?}" ./TonePilot/package-preview.sh dist/TonePilot.app dist/download
 ```
 
 Remaining before a normal photographer can install it (Node.js is now bundled): replace the Codex CLI dependency with a direct model API or account flow, and a guided plug-in installer.
