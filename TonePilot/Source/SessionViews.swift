@@ -638,7 +638,9 @@ struct PhotoCard: View {
             }
             if let e = photo.aiError { Text("AI: " + e).font(Theme.secondary).foregroundStyle(Theme.muted) }
             if let r = photo.restore, let outcome = r.outcome, outcome != "restored" {
-                Text("Restore · " + Format.words(outcome) + " " + ((r.wrong ?? []) + (r.unexpected ?? [])).joined(separator: ", ")).font(Theme.secondary).foregroundStyle(Theme.attention)
+                let fields: [String] = (r.wrong ?? []) + (r.unexpected ?? [])
+                let value = (["Restore", Format.words(outcome)] + fields).joined(separator: " · ")
+                Text(value).font(Theme.secondary).foregroundStyle(Theme.attention)
             }
         }
         .padding(12)
