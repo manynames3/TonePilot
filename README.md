@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/manynames3/TonePilot-Releases/releases/latest/download/TonePilot-macOS.zip"><img src="docs/download-mac.svg" width="282" alt="Download the latest TonePilot for Mac"></a><br>
   <sub>Apple silicon · macOS 14+ · Private developer preview · Sign in with an invited GitHub account</sub><br>
-  <sub>Use a backed-up test catalog only. This build is not notarized and macOS may block it.</sub>
+  <sub>Developer ID signed · Notarized by Apple · Use a backed-up test catalog only</sub>
 </p>
 
 ![TonePilot showing two photos that need review after verifying ten edits in a twelve-photo pass](docs/screenshots/scene-review.png)
@@ -26,7 +26,7 @@ A couple steps from open shade into a warm reception hall. Syncing the same whit
 
 [Download the latest Mac ZIP](https://github.com/manynames3/TonePilot-Releases/releases/latest/download/TonePilot-macOS.zip) · [Release notes and checksum](https://github.com/manynames3/TonePilot-Releases/releases/latest) · [Changelog](CHANGELOG.md)
 
-If GitHub shows 404, sign in with an account that has access to the private downloads repository. Unzip TonePilot and move the app to Applications. This preview uses an ad hoc signature. Use copies of test photos in a disposable, backed-up catalog. Keep client work out of the preview.
+If GitHub shows 404, sign in with an account that has access to the private downloads repository. Quit TonePilot, unzip the new download and move the app to Applications. Replace any earlier 0.6.5 copy. The updated ZIP includes Apple’s notarization ticket. macOS may still ask you to confirm the first launch. Use copies of test photos in a disposable, backed-up catalog. Keep client work out of the preview.
 
 - **Connect Lightroom Classic.** Install [Lightroom MCP](https://github.com/Automaat/lightroom-mcp) 0.24.1. In **File → Plug-in Manager → Lightroom MCP**, enable **Auto-start server on Lightroom launch** and click **Start Server**. Look for `Running: true`. Use RAW files for white balance. The stock bridge cannot write relative white balance on JPEG, HEIC or TIFF.
 - **Choose an AI service in Setup.** The default uses your signed-in Codex CLI. You can also use OpenAI Decisions, Amazon Bedrock or Anthropic. Plan limits or usage fees may apply.
